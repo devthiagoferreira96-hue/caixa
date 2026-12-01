@@ -18,6 +18,8 @@ conta_corrente.py (35 checagens: contas CNPJ/CPF, nota e destino, saldo, recebim
   No Windows, rode com `set PYTHONIOENCODING=utf-8` para os acentos aparecerem.
 Obs.: em resina.py, a checagem "carreta carregada ao abrir" pode falhar por tempo no Chrome sem janela
   (a animação dos 27 tambores leva mais que os 4 s que o teste espera). Os tambores aparecem: é só o tempo.
+conta_corrente_periodo.py (28 checagens: período De/Até na conta corrente, saldo anterior do dia antes do "De", produtor junto, Excel e PDF com o período,
+  "Mês inteiro" e trocar o mês voltam ao normal, celular). Roda igual ao conta_corrente.py.
 insumos.py (29 checagens: produtos, entregas de insumos, comparativo insumos × produção, alertas, backup, celular). Roda igual ao conta_corrente.py.
 importar_conta.py (40 checagens: importar a planilha "Conta corrente arrendo", conferência linha a linha, cargas juntadas, insumos na conta corrente,
   reimportar sem duplicar, desfazer e celular). Precisa da planilha: `python importar_conta.py "C:caminhoConta corrente arrendo.xlsx" C:pastasaida`.

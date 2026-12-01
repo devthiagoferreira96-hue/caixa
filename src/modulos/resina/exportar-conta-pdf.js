@@ -14,10 +14,11 @@ const corSaldo = (v) => (v < -0.004 ? COR.ambar : COR.marca);
 
 /**
  * @param {{conta: string, periodo: string, produtor?: string, inicio: string, extrato: object,
- *   nomeProdutor: (id) => string, textoInsumo?: (linha) => string}} p
+ *   nomeProdutor: (id) => string, textoInsumo?: (linha) => string, escolhido?: boolean}} p
+ *   escolhido = período De/Até (o "periodo" vem como "15/07/2026 a 15/08/2026") em vez do mês inteiro
  * @returns {Uint8Array}
  */
-export function gerarPdfConta({ conta, periodo, produtor = '', inicio, extrato, nomeProdutor, textoInsumo = textoInsumoPadrao }) {
+export function gerarPdfConta({ conta, periodo, produtor = '', inicio, extrato, nomeProdutor, textoInsumo = textoInsumoPadrao, escolhido = false }) {
   const doc = new Documento({ paisagem: true, titulo: `Conta corrente - ${conta} - ${periodo}` });
   const UTIL = doc.util;
   const geradoEm = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -30,12 +31,12 @@ export function gerarPdfConta({ conta, periodo, produtor = '', inicio, extrato, 
   doc.y -= 12;
 
   // Quadros do resumo
-  const mes = periodo.split(' ')[0].toLowerCase();
+  const doPeriodo = escolhido ? 'do período' : `de ${periodo.split(' ')[0].toLowerCase()}`;
   const quadros = [
     ['Saldo anterior', extrato.saldoAnterior, situacao(extrato.saldoAnterior), corSaldo(extrato.saldoAnterior), true],
-    [`Débitos de ${mes}`, extrato.debito, 'Arrendamento e insumos', COR.ambar],
-    [`Créditos de ${mes}`, extrato.credito, 'Recebido', COR.verde],
-    ['Saldo no fim do mês', extrato.saldoFinal, situacao(extrato.saldoFinal), corSaldo(extrato.saldoFinal), true],
+    [`Débitos ${doPeriodo}`, extrato.debito, 'Arrendamento e insumos', COR.ambar],
+    [`Créditos ${doPeriodo}`, extrato.credito, 'Recebido', COR.verde],
+    [escolhido ? 'Saldo no fim do período' : 'Saldo no fim do mês', extrato.saldoFinal, situacao(extrato.saldoFinal), corSaldo(extrato.saldoFinal), true],
   ];
   const esp = 8, lq = (UTIL - esp * 3) / 4;
   quadros.forEach(([rotulo, valor, legenda, c, ehSaldo], i) => {
@@ -49,7 +50,7 @@ export function gerarPdfConta({ conta, periodo, produtor = '', inicio, extrato, 
   doc.y -= 58;
 
   // Movimento do mês
-  doc.titulo(`Movimento de ${periodo.toLowerCase()} (valores em R$)`);
+  doc.titulo(`Movimento de ${escolhido ? periodo : periodo.toLowerCase()} (valores em R$)`);
   const larguras = [58, 0, 64, 58, 30, 38, 52, 42, 52, 62, 62, 64];
   larguras[1] = UTIL - larguras.reduce((s, l) => s + l, 0);
   const titulos = ['Data', 'Descrição', 'Nota', 'Destino', 'Tbs', '% arr.', 'Quant.', 'Média', 'R$ unit.', 'Crédito', 'Débito', 'Saldo'];
@@ -74,11 +75,11 @@ export function gerarPdfConta({ conta, periodo, produtor = '', inicio, extrato, 
   const saldos = [extrato.saldoAnterior, ...extrato.linhas.map((l) => l.saldo)];
   doc.tabela(colunas, linhas, {
     cores: (i, j) => (j === 9 ? COR.verde : j === 10 ? COR.ambar : j === 11 ? corSaldo(saldos[i]) : null),
-    total: ['', 'Total do mês', '', '', '', '', '', '', '', moeda(extrato.credito), moeda(extrato.debito), moeda(extrato.saldoFinal)],
+    total: ['', escolhido ? 'Total do período' : 'Total do mês', '', '', '', '', '', '', '', moeda(extrato.credito), moeda(extrato.debito), moeda(extrato.saldoFinal)],
   });
   if (!extrato.linhas.length) {
     doc.y -= 14;
-    doc.texto(MARGEM, doc.y, 'Nenhuma carga, insumo ou recebimento nesta conta no mês.', { tam: 8.5, c: COR.suave });
+    doc.texto(MARGEM, doc.y, `Nenhuma carga, insumo ou recebimento nesta conta ${escolhido ? 'no período' : 'no mês'}.`, { tam: 8.5, c: COR.suave });
   }
 
   // Situação e legenda

@@ -19,7 +19,29 @@ import { TIPOS_MOVIMENTO } from './tabelas.js';
 import { numero, media, pct, quadro, bolinha, nomeProdutor, corProdutor, titular, nomeTitular, seDesligado } from './comum.js';
 
 const SEM_CONTA = 'sem';
-const filtro = { conta: null, produtor: '' }; // continua escolhido ao trocar de mês
+const filtro = { conta: null, produtor: '', de: '', ate: '', periodoMes: '' }; // conta e produtor continuam ao trocar de mês
+const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= '2000-01-01' && d <= '2100-12-31';
+/** Último dia do mês de uma data "AAAA-MM-DD" */
+const fimDoMes = (iso) => { const [a, m] = iso.split('-').map(Number); return `${iso.slice(0, 8)}${String(new Date(a, m, 0).getDate()).padStart(2, '0')}`; };
+/** Dia seguinte de uma data "AAAA-MM-DD" */
+const diaSeguinte = (iso) => {
+  const [a, m, d] = iso.split('-').map(Number);
+  const x = new Date(a, m - 1, d + 1);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Período da conta corrente: o mês do topo inteiro ou as datas escolhidas em "De" e "Até" (podem pegar mais de um mês),
+ * como no Extrato do Caixa. Trocar o mês no topo volta para o mês inteiro.
+ */
+function periodoDaTela() {
+  const inicio = mesISO(store.mes);
+  if (filtro.periodoMes !== inicio) { filtro.de = ''; filtro.ate = ''; filtro.periodoMes = inicio; }
+  let de = dataValida(filtro.de) ? filtro.de : inicio;
+  let ate = dataValida(filtro.ate) ? filtro.ate : fimDoMes(inicio);
+  if (de > ate) [de, ate] = [ate, de];
+  return { de, ate, escolhido: de !== inicio || ate !== fimDoMes(inicio) };
+}
 
 /** Saldo em palavras: negativo = falta receber */
 const situacao = (v) => (v < -0.004 ? 'Falta receber' : v > 0.004 ? 'Recebido a mais' : 'Em dia');
@@ -33,6 +55,7 @@ export default {
     <p><strong>Débito</strong>: cada produtor de cada carga vira uma linha, e o débito é o arrendamento dele, ou seja, o que a proprietária tem para receber. Dos <strong>insumos</strong>, entra como débito só a parte cobrada do produtor (o % escolhido na entrega, por exemplo 50%). O resto fica com a proprietária.</p>
     <p><strong>Crédito</strong>: o que ela já recebeu. A parte do produtor nos insumos vira um "a receber" no Caixa: quando ele pagar, marque como recebido no <strong>Extrato</strong> e o crédito aparece aqui sozinho. Outros recebimentos, lance em <strong>Lançar recebimento</strong>. Ali também dá para lançar um valor a receber que não veio de carga.</p>
     <p><strong>Ligado ao Caixa</strong>: o recebimento pode entrar também como <strong>entrada</strong> numa conta do Caixa da Família (marque "Lançar também como entrada no Caixa"). Mudar ou excluir aqui muda ou exclui lá. As linhas lançadas no Caixa mostram "no Caixa".</p>
+    <p><strong>Período</strong>: a conta corrente abre com o mês inteiro. Para ver só alguns dias, mude as datas em <strong>De</strong> e <strong>Até</strong> e toque em <strong>Filtrar</strong> (pode pegar mais de um mês, por exemplo de 15/07 a 15/08). O saldo anterior passa a ser o do dia antes do "De". <strong>Mês inteiro</strong> volta ao normal; trocar o mês no topo também. O Excel e o PDF saem com o período escolhido.</p>
     <p><strong>Saldo</strong>: vem desde a primeira carga. Negativo quer dizer que ainda falta receber.</p>
     <p><strong>UNI.</strong> é o valor de um tambor (média de kg por tambor × preço do kg). Assim, débito = tambores × UNI. × % do arrendamento.</p>
     <p><strong>Exportar Excel</strong> gera a planilha do mês com as mesmas colunas da planilha da empresa, com o saldo em fórmula. <strong>Exportar PDF</strong> gera o mesmo movimento em PDF, com o resumo do mês em cima, bom para imprimir ou mandar para o produtor. Os dois respeitam a conta e o produtor escolhidos.</p>
@@ -62,11 +85,15 @@ export default {
     const titularId = filtro.conta === SEM_CONTA ? null : filtro.conta;
     ligados = idsLigados();
     const todas = linhasContaCorrente(cargas, itensPorCarga, movimentos, titularId, insumos);
-    const ext = extratoContaCorrente(todas, mesISO(store.mes), mesISO(store.mes, 1), filtro.produtor || null);
+    const periodo = periodoDaTela();
+    const ext = extratoContaCorrente(todas, periodo.de, diaSeguinte(periodo.ate), filtro.produtor || null);
     const produtoresDaConta = [...new Set(todas.map((l) => l.produtor_id).filter(Boolean))]
       .sort((a, b) => nomeProdutor(a).localeCompare(nomeProdutor(b), 'pt-BR'));
     const nomeConta = (id) => (id === SEM_CONTA ? 'Sem conta' : titular(id)?.nome ?? 'Conta excluída');
     const mes = nomeMes(store.mes).toLowerCase();
+    // textos que mudam quando há um período escolhido
+    const textoPeriodo = periodo.escolhido ? `${dataCompleta(periodo.de)} a ${dataCompleta(periodo.ate)}` : nomeMes(store.mes);
+    const doPeriodo = periodo.escolhido ? 'do período' : `de ${mes.split(' ')[0]}`;
 
     el.innerHTML = `<div class="grid gap-4 animate-entrar">
       ${aviso}
@@ -86,19 +113,28 @@ export default {
             <button type="button" class="btn-neutro" data-importar>${icone('enviar')} Importar planilha</button>
           </div>
         </div>
+        <fieldset class="flex flex-wrap items-end gap-2" data-periodo>
+          <legend class="sr-only">Período da conta corrente</legend>
+          <div class="min-w-36 flex-1 sm:flex-none"><label for="cc-de" class="rotulo text-xs">De</label><input id="cc-de" type="date" class="campo" data-periodo-campo="de" value="${periodo.de}"></div>
+          <div class="min-w-36 flex-1 sm:flex-none"><label for="cc-ate" class="rotulo text-xs">Até</label><input id="cc-ate" type="date" class="campo" data-periodo-campo="ate" value="${periodo.ate}"></div>
+          <button type="button" class="btn-sec" data-filtrar-periodo>${icone('busca')} Filtrar</button>
+          ${periodo.escolhido ? `<button type="button" class="btn-neutro" data-mes-inteiro>${icone('x')} Mês inteiro</button>` : ''}
+          <p class="dica w-full" data-periodo-erro hidden role="alert"></p>
+        </fieldset>
+        ${periodo.escolhido ? `<p class="text-sm text-stone-600 dark:text-stone-400" data-periodo-aviso>Mostrando de <strong>${dataCompleta(periodo.de)}</strong> até <strong>${dataCompleta(periodo.ate)}</strong>.</p>` : ''}
         ${titularId && titular(titularId)?.documento ? `<p class="text-sm text-stone-600 dark:text-stone-400">${esc(nomeTitular(titularId))}</p>` : ''}
         ${filtro.conta === SEM_CONTA ? '<p class="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">Estas cargas e insumos ainda não têm conta. Abra cada um e escolha a conta (CNPJ ou CPF).</p>' : ''}
       </section>
 
       <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
         ${quadro('Saldo anterior', `<span class="${corSaldo(ext.saldoAnterior)}">${brl(Math.abs(ext.saldoAnterior))}</span>`, `<p class="text-xs text-stone-600 dark:text-stone-400">${situacao(ext.saldoAnterior)}</p>`)}
-        ${quadro(`Débitos de ${esc(mes.split(' ')[0])}`, brl(ext.debito), '<p class="text-xs text-stone-600 dark:text-stone-400">Arrendamento e insumos</p>')}
-        ${quadro(`Créditos de ${esc(mes.split(' ')[0])}`, brl(ext.credito), '<p class="text-xs text-stone-600 dark:text-stone-400">Recebido</p>')}
-        ${quadro('Saldo no fim do mês', `<span class="${corSaldo(ext.saldoFinal)}">${brl(Math.abs(ext.saldoFinal))}</span>`, `<p class="text-xs font-semibold ${corSaldo(ext.saldoFinal)}">${situacao(ext.saldoFinal)}</p>`)}
+        ${quadro(`Débitos ${esc(doPeriodo)}`, brl(ext.debito), '<p class="text-xs text-stone-600 dark:text-stone-400">Arrendamento e insumos</p>')}
+        ${quadro(`Créditos ${esc(doPeriodo)}`, brl(ext.credito), '<p class="text-xs text-stone-600 dark:text-stone-400">Recebido</p>')}
+        ${quadro(periodo.escolhido ? 'Saldo no fim do período' : 'Saldo no fim do mês', `<span class="${corSaldo(ext.saldoFinal)}">${brl(Math.abs(ext.saldoFinal))}</span>`, `<p class="text-xs font-semibold ${corSaldo(ext.saldoFinal)}">${situacao(ext.saldoFinal)}</p>`)}
       </div>
 
       <section class="card p-0" aria-labelledby="t-extrato">
-        <h2 id="t-extrato" class="card-titulo px-4 pt-4">Movimento de ${esc(mes)} <span class="text-sm font-normal text-stone-600 dark:text-stone-400">· valores em R$</span></h2>
+        <h2 id="t-extrato" class="card-titulo px-4 pt-4">Movimento de ${esc(periodo.escolhido ? textoPeriodo : mes)} <span class="text-sm font-normal text-stone-600 dark:text-stone-400">· valores em R$</span></h2>
         ${ext.linhas.length ? `
         <div class="hidden overflow-x-auto md:block">
           <table class="w-full min-w-[52rem] text-sm tabular-nums">
@@ -107,16 +143,16 @@ export default {
                 `<th scope="col" class="px-1.5 py-2 font-semibold ${i >= 4 ? 'text-right' : ''}">${c}</th>`).join('')}</tr>
             </thead>
             <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
-              <tr class="bg-stone-50/60 dark:bg-stone-800/30"><td class="px-1.5 py-2">${dataCompleta(mesISO(store.mes))}</td><td class="px-1.5 py-2 font-semibold" colspan="10">Saldo anterior</td><td class="whitespace-nowrap px-1.5 py-2 text-right font-semibold ${corSaldo(ext.saldoAnterior)}">${moeda(ext.saldoAnterior)}</td></tr>
+              <tr class="bg-stone-50/60 dark:bg-stone-800/30"><td class="px-1.5 py-2">${dataCompleta(periodo.de)}</td><td class="px-1.5 py-2 font-semibold" colspan="10">Saldo anterior</td><td class="whitespace-nowrap px-1.5 py-2 text-right font-semibold ${corSaldo(ext.saldoAnterior)}">${moeda(ext.saldoAnterior)}</td></tr>
               ${ext.linhas.map((l, i) => linhaTabela(l, i)).join('')}
             </tbody>
             <tfoot class="border-t-2 border-stone-200 font-semibold dark:border-stone-700">
-              <tr><td class="px-1.5 py-2" colspan="9">Total do mês</td><td class="whitespace-nowrap px-1.5 py-2 text-right">${moeda(ext.credito)}</td><td class="whitespace-nowrap px-1.5 py-2 text-right">${moeda(ext.debito)}</td><td class="whitespace-nowrap px-1.5 py-2 text-right ${corSaldo(ext.saldoFinal)}">${moeda(ext.saldoFinal)}</td></tr>
+              <tr><td class="px-1.5 py-2" colspan="9">${periodo.escolhido ? 'Total do período' : 'Total do mês'}</td><td class="whitespace-nowrap px-1.5 py-2 text-right">${moeda(ext.credito)}</td><td class="whitespace-nowrap px-1.5 py-2 text-right">${moeda(ext.debito)}</td><td class="whitespace-nowrap px-1.5 py-2 text-right ${corSaldo(ext.saldoFinal)}">${moeda(ext.saldoFinal)}</td></tr>
             </tfoot>
           </table>
         </div>
         <ul class="grid gap-2 px-4 pb-4 md:hidden">${ext.linhas.map((l, i) => linhaCartao(l, i)).join('')}</ul>`
-        : `<div class="px-4 pb-4">${estadoVazio('Nada nesta conta em ' + mes, 'As cargas desta conta, os insumos e os recebimentos lançados aparecem aqui.', filtro.conta && filtro.conta !== SEM_CONTA ? '<a href="#carga" class="btn-sec">Registrar carga</a>' : '')}</div>`}
+        : `<div class="px-4 pb-4">${estadoVazio(periodo.escolhido ? 'Nada nesta conta neste período' : 'Nada nesta conta em ' + mes, 'As cargas desta conta, os insumos e os recebimentos lançados aparecem aqui.', filtro.conta && filtro.conta !== SEM_CONTA ? '<a href="#carga" class="btn-sec">Registrar carga</a>' : '')}</div>`}
       </section>
     </div>`;
 
@@ -124,10 +160,25 @@ export default {
     el.onchange = (e) => {
       if (e.target.matches('[data-produtor]')) { filtro.produtor = e.target.value; ctx.atualizar(); }
     };
+    // o período só vale ao tocar em Filtrar (ou Enter): enquanto digita a data, a tela não muda
+    const filtrarPeriodo = () => {
+      const de = el.querySelector('#cc-de'), ate = el.querySelector('#cc-ate'), erro = el.querySelector('[data-periodo-erro]');
+      const ruim = [de, ate].find((x) => !dataValida(x.value));
+      [de, ate].forEach((x) => x.toggleAttribute('aria-invalid', x === ruim));
+      if (ruim) { erro.textContent = 'Escolha uma data válida em "De" e em "Até".'; erro.hidden = false; return ruim.focus(); }
+      filtro.de = de.value; filtro.ate = ate.value;
+      return ctx.atualizar();
+    };
+    el.querySelectorAll('[data-periodo-campo]').forEach((x) => x.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); filtrarPeriodo(); } }));
     el.onclick = async (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.conta) {
+      if (b.dataset.filtrarPeriodo !== undefined) {
+        filtrarPeriodo();
+      } else if (b.dataset.mesInteiro !== undefined) {
+        filtro.de = ''; filtro.ate = '';
+        ctx.atualizar();
+      } else if (b.dataset.conta) {
         filtro.conta = b.dataset.conta;
         filtro.produtor = '';
         await ctx.atualizar();
@@ -142,10 +193,10 @@ export default {
         importarQualquerPlanilha(ctx.atualizar, { contaAtual: titularId });
       } else if (b.dataset.exportar !== undefined) {
         const conta = filtro.conta === SEM_CONTA ? 'Sem conta' : nomeTitular(titularId);
-        const periodo = `${nomeMes(store.mes)}${filtro.produtor ? ` · ${nomeProdutor(filtro.produtor)}` : ''}`;
+        const rotulo = `${textoPeriodo}${filtro.produtor ? ` · ${nomeProdutor(filtro.produtor)}` : ''}`;
         try {
-          const bytes = gerarExcelConta({ conta, periodo, inicio: mesISO(store.mes), extrato: ext, nomeProdutor, textoInsumo });
-          const nome = `conta-corrente-${nomeConta(filtro.conta)}-${mesISO(store.mes).slice(0, 7)}.xlsx`.replace(/[\\/:*?"<>|\s]+/g, '-');
+          const bytes = gerarExcelConta({ conta, periodo: rotulo, inicio: periodo.de, extrato: ext, nomeProdutor, textoInsumo });
+          const nome = `conta-corrente-${nomeConta(filtro.conta)}-${sufixoArquivo(periodo)}.xlsx`.replace(/[\\/:*?"<>|\s]+/g, '-');
           const arquivo = new File([bytes], nome, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
           if (await entregar(arquivo, 'Conta corrente')) toast(`Planilha gerada: ${nome}`);
         } catch { toast('Não foi possível gerar a planilha. Tente de novo.', { tipo: 'erro' }); }
@@ -153,8 +204,8 @@ export default {
         const conta = filtro.conta === SEM_CONTA ? 'Sem conta' : nomeTitular(titularId);
         const produtor = filtro.produtor ? nomeProdutor(filtro.produtor) : '';
         try {
-          const bytes = gerarPdfConta({ conta, periodo: nomeMes(store.mes), produtor, inicio: mesISO(store.mes), extrato: ext, nomeProdutor, textoInsumo });
-          const nome = `conta-corrente-${nomeConta(filtro.conta)}${produtor ? `-${produtor}` : ''}-${mesISO(store.mes).slice(0, 7)}.pdf`.replace(/[\\/:*?"<>|\s]+/g, '-');
+          const bytes = gerarPdfConta({ conta, periodo: textoPeriodo, produtor, inicio: periodo.de, extrato: ext, nomeProdutor, textoInsumo, escolhido: periodo.escolhido });
+          const nome = `conta-corrente-${nomeConta(filtro.conta)}${produtor ? `-${produtor}` : ''}-${sufixoArquivo(periodo)}.pdf`.replace(/[\\/:*?"<>|\s]+/g, '-');
           const arquivo = new File([bytes], nome, { type: 'application/pdf' });
           if (await entregar(arquivo, 'Conta corrente')) toast(`PDF gerado: ${nome}`);
         } catch { toast('Não foi possível gerar o PDF. Tente de novo.', { tipo: 'erro' }); }
@@ -162,6 +213,9 @@ export default {
     };
   },
 };
+
+/** Final do nome do arquivo: "2026-11" para o mês inteiro, "2026-07-15-a-2026-08-15" para um período */
+const sufixoArquivo = (p) => (p.escolhido ? `${p.de}-a-${p.ate}` : p.de.slice(0, 7));
 
 // ---------- linhas do extrato
 /** Valor sem o "R$" (a tabela avisa que os valores são em reais, como na planilha) */
