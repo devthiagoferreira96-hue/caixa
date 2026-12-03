@@ -93,6 +93,8 @@ export default {
     const produtoresDaConta = [...new Set(todas.map((l) => l.produtor_id).filter(Boolean))]
       .sort((a, b) => nomeProdutor(a).localeCompare(nomeProdutor(b), 'pt-BR'));
     const nomeConta = (id) => (id === SEM_CONTA ? 'Sem conta' : titular(id)?.nome ?? 'Conta excluída');
+    const avisoCargas = filtro.produtor && !cargasPer.produtores.some((p) => p.produtor_id === filtro.produtor)
+      ? ondeEstaoAsCargas(filtro.produtor, cargas, itensPorCarga, periodo, filtro.conta, nomeConta) : '';
     const mes = nomeMes(store.mes).toLowerCase();
     // textos que mudam quando há um período escolhido
     const textoPeriodo = periodo.escolhido ? `${dataCompleta(periodo.de)} a ${dataCompleta(periodo.ate)}` : nomeMes(store.mes);
@@ -136,7 +138,7 @@ export default {
         ${quadro(periodo.escolhido ? 'Saldo no fim do período' : 'Saldo no fim do mês', `<span class="${corSaldo(ext.saldoFinal)}">${brl(Math.abs(ext.saldoFinal))}</span>`, `<p class="text-xs font-semibold ${corSaldo(ext.saldoFinal)}">${situacao(ext.saldoFinal)}</p>`)}
       </div>
 
-      ${secaoCargas(cargasPer, filtro.produtor, periodo.escolhido ? textoPeriodo : mes)}
+      ${secaoCargas(cargasPer, filtro.produtor, periodo.escolhido ? textoPeriodo : mes, avisoCargas)}
 
       <section class="card p-0" aria-labelledby="t-extrato">
         <h2 id="t-extrato" class="card-titulo px-4 pt-4">Movimento de ${esc(periodo.escolhido ? textoPeriodo : mes)} <span class="text-sm font-normal text-stone-600 dark:text-stone-400">· valores em R$</span></h2>
@@ -187,6 +189,10 @@ export default {
         filtro.produtor = b.dataset.verProdutor;
         await ctx.atualizar();
         el.querySelector('#cc-produtor')?.focus();
+      } else if (b.dataset.irConta) {
+        filtro.conta = b.dataset.irConta; // muda a conta e continua no mesmo produtor e período
+        await ctx.atualizar();
+        el.querySelector('[data-cargas-periodo]')?.scrollIntoView({ block: 'start' });
       } else if (b.dataset.conta) {
         filtro.conta = b.dataset.conta;
         filtro.produtor = '';
@@ -231,7 +237,7 @@ const sufixoArquivo = (p) => (p.escolhido ? `${p.de}-a-${p.ate}` : p.de.slice(0,
  * Sem produtor escolhido: uma linha por produtor, com o total da resina, o arrendamento, a parte dele
  * e quanto ele representa das cargas da conta. Com produtor: as cargas dele, uma por linha.
  */
-function secaoCargas(r, produtorId, textoPeriodo) {
+function secaoCargas(r, produtorId, textoPeriodo, aviso = '') {
   const th = (c, i, direita = 1) => `<th scope="col" class="px-1.5 py-2 font-semibold ${i >= direita ? 'text-right' : ''}">${c}</th>`;
   const td = 'whitespace-nowrap px-1.5 py-2 text-right';
   const cabeca = 'border-y border-stone-200 bg-stone-50 text-left text-xs uppercase text-stone-600 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-400';
@@ -266,7 +272,7 @@ function secaoCargas(r, produtorId, textoPeriodo) {
 
   const p = r.produtores.find((x) => x.produtor_id === produtorId);
   const nome = esc(nomeProdutor(produtorId));
-  if (!p) return `<section class="card" aria-labelledby="t-cargas" data-cargas-periodo><h2 id="t-cargas" class="card-titulo">Cargas de ${nome}</h2><p class="dica">Nenhuma carga de ${nome} nesta conta no período.</p></section>`;
+  if (!p) return `<section class="card" aria-labelledby="t-cargas" data-cargas-periodo><h2 id="t-cargas" class="card-titulo">Cargas de ${nome}</h2><p class="dica">Nenhuma carga de ${nome} nesta conta no período.</p>${aviso}</section>`;
   return `<section class="card p-0" aria-labelledby="t-cargas" data-cargas-periodo>
     ${titulo(`Cargas de ${nome}`)}
     <div class="grid grid-cols-2 gap-2 px-4 pt-3 lg:grid-cols-4">
@@ -296,6 +302,36 @@ function secaoCargas(r, produtorId, textoPeriodo) {
       <p class="mt-0.5 tabular-nums">Total ${brl(l.valor)} · Arrendamento ${brl(l.debito)} · Parte dele ${brl(l.parte)}</p></li>`).join('')}</ul>
     <div class="pb-4 max-md:hidden"></div>
   </section>`;
+}
+
+/** Nome sem acento e sem diferença de maiúscula, para achar cadastros repetidos */
+const nomeSimples = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+/**
+ * O produtor não tem carga nesta conta no período: procura onde estão as cargas dele (outra conta,
+ * "Sem conta") e se há outro cadastro com o mesmo nome que tem cargas. Devolve o aviso (ou '').
+ */
+function ondeEstaoAsCargas(produtorId, cargas, itensPorCarga, periodo, contaAtual, nomeConta) {
+  const nome = nomeSimples(nomeProdutor(produtorId));
+  const mesmos = store.resina_produtores.filter((p) => p.id !== produtorId && nomeSimples(p.nome) === nome).map((p) => p.id);
+  const outrasContas = new Map(); // conta → nº de cargas dele
+  const deOutroCadastro = new Map(); // conta → nº de cargas do outro cadastro com o mesmo nome
+  for (const c of cargas) {
+    if (c.data < periodo.de || c.data > periodo.ate) continue;
+    const ids = (itensPorCarga.get(c.id) || []).map((i) => i.produtor_id);
+    const conta = c.titular_id || SEM_CONTA;
+    if (ids.includes(produtorId) && conta !== contaAtual) outrasContas.set(conta, (outrasContas.get(conta) || 0) + 1);
+    if (ids.some((id) => mesmos.includes(id))) deOutroCadastro.set(conta, (deOutroCadastro.get(conta) || 0) + 1);
+  }
+  const qtd = (n) => `${n} ${n === 1 ? 'carga' : 'cargas'}`;
+  const partes = [...outrasContas].map(([conta, n]) =>
+    `<p class="mt-2 flex flex-wrap items-center gap-2"><span>${qtd(n)} de <strong>${esc(nomeProdutor(produtorId))}</strong> neste período ${n === 1 ? 'está' : 'estão'} na conta <strong>${esc(nomeConta(conta))}</strong>.</span>
+      <button type="button" class="btn-sec min-h-10 px-3 py-1.5" data-ir-conta="${esc(conta)}">Ver na conta ${esc(nomeConta(conta))}</button></p>`);
+  if (deOutroCadastro.size) {
+    const onde = [...deOutroCadastro].map(([conta, n]) => `${qtd(n)} na conta ${esc(nomeConta(conta))}`).join(' e ');
+    partes.push(`<p class="mt-2">Existe <strong>outro cadastro com o nome ${esc(nomeProdutor(produtorId))}</strong> que tem cargas neste período (${onde}). Os insumos e as cargas estão em cadastros diferentes: abra as cargas e escolha o mesmo produtor dos insumos, ou peça ajuda para juntar os dois cadastros.</p>`);
+  }
+  return partes.length ? `<div class="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200" data-aviso-cargas>${partes.join('')}</div>` : '';
 }
 
 const botaoProdutor = (id) => `<button type="button" class="flex cursor-pointer items-center gap-2 text-left font-medium underline-offset-2 hover:underline" data-ver-produtor="${esc(id)}" aria-label="Ver as cargas de ${esc(nomeProdutor(id))}">${bolinha(corProdutor(id))}<span>${esc(nomeProdutor(id))}</span></button>`;

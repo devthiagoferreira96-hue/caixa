@@ -105,6 +105,36 @@ async def main():
         ok('período menor: só a carga B, 100%', await pg.locator('[data-cargas-periodo] table tbody tr').count() == 1 and '100%' in await pg.inner_text('[data-pct-produtor]'))
         await pg.select_option('[data-produtor]', label='Pedro'); await pg.wait_for_timeout(600)
         ok('Pedro sem carga no período: avisa', 'Nenhuma carga de Pedro' in await pg.inner_text('[data-cargas-periodo]'))
+        ok('sem carga em outra conta: sem aviso', await pg.locator('[data-aviso-cargas]').count() == 0)
+
+        # carga do Pedro gravada na outra conta: a tela avisa e leva até ela
+        await ir(pg, 'resina-cadastros')
+        await adicionar(pg, 'resina_titulares', {'nome': 'Dona', 'documento': '123.456.789-00'})
+        await ir(pg, 'carga'); await pg.wait_for_timeout(1500)
+        await pg.fill('#c-data', dB.isoformat()); await pg.locator('#c-data').dispatch_event('change'); await pg.wait_for_timeout(300)
+        v = await pg.evaluate("[...document.querySelectorAll('#c-titular option')].find(o => o.textContent.includes('Dona'))?.value")
+        await pg.select_option('#c-titular', value=v)
+        await pg.fill('#c-nota', 'D4'); await pg.fill('#c-peso-chegada', '500')
+        await pg.click('[data-adicionar]'); await pg.wait_for_timeout(150)
+        li = pg.locator('[data-item]').last
+        await li.locator('select').select_option(label='Pedro'); await pg.wait_for_timeout(150)
+        li = pg.locator('[data-item]').last
+        await li.locator('[data-campo-item=tbs]').fill('3'); await li.locator('[data-campo-item=arrendamento]').fill('50')
+        await pg.evaluate("document.getElementById('toasts').innerHTML=''")
+        await pg.click('button[type=submit]'); await pg.wait_for_timeout(900)
+        ok('carga do Pedro na conta Dona salva', 'registrada' in await ultimo_toast(pg))
+        await ir(pg, 'conta-corrente')
+        await pg.click('[data-conta]:has-text("Empresa")'); await pg.wait_for_timeout(500)
+        await filtrar(pg, dB.isoformat(), dB.isoformat())
+        await pg.select_option('[data-produtor]', label='Pedro'); await pg.wait_for_timeout(600)
+        av = pg.locator('[data-aviso-cargas]')
+        ok('aviso: a carga do Pedro está na conta Dona', await av.count() == 1 and 'Dona' in await av.inner_text() and '1 carga' in await av.inner_text(), await av.all_inner_texts())
+        await av.locator('[data-ir-conta]').click(); await pg.wait_for_timeout(800)
+        ok('botão leva para a conta Dona com o Pedro e o período', await pg.locator('[data-conta][aria-pressed=true]').inner_text() == 'Dona'
+           and await pg.locator('#cc-produtor option:checked').inner_text() == 'Pedro' and await pg.input_value('#cc-de') == dB.isoformat())
+        ok('lá aparecem as cargas do Pedro', 'Cargas de Pedro' in await pg.inner_text('[data-cargas-periodo]') and await pg.locator('[data-cargas-periodo] table tbody tr').count() == 1)
+        await pg.screenshot(path=os.path.join(SAIDA, 'cargas-outra-conta.png'), full_page=True)
+        await pg.click('[data-conta]:has-text("Empresa")'); await pg.wait_for_timeout(500)
 
         # celular
         await pg.select_option('[data-produtor]', value=''); await pg.wait_for_timeout(500)
