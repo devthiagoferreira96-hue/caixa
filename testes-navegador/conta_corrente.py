@@ -107,9 +107,9 @@ async def main():
         # out: João 1200kg×5×40% = 2400; Pedro 800kg×5×50% = 2000 → saldo anterior −4400. Nov: João 1000×5×40% = 2000
         ok('saldo anterior = −4.400 (falta receber)', 'R$ 4.400,00' in txt and 'Falta receber' in txt, txt[:600])
         ok('débito do mês = 2.000', 'R$ 2.000,00' in txt)
-        linhas = await pg.locator('table tbody tr').count()
+        linhas = await pg.locator('[aria-labelledby=t-extrato] table tbody tr').count()
         ok('tabela: saldo anterior + 1 linha', linhas == 2, linhas)
-        row = await pg.locator('table tbody tr').nth(1).inner_text()
+        row = await pg.locator('[aria-labelledby=t-extrato] table tbody tr').nth(1).inner_text()
         # a coluna UNI. saiu da conta corrente em 18/11/2026 (tela e planilha)
         ok('linha tem nota, destino, tbs, %, kg, média', all(s in row for s in ['1002', 'Usina Boa Vista', '40%', '1.000', '200', '5,00', '2.000,00', '-6.400,00']), row)
         ok('CPF não aparece no CNPJ', 'NF 77' not in txt)

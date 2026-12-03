@@ -97,7 +97,7 @@ async def main():
         ok('período: aviso com as datas', await pg.locator('[data-periodo-aviso]').count() == 1 and ate.strftime('%d/%m/%Y') in await pg.inner_text('[data-periodo-aviso]'))
         ok('período: botão "Mês inteiro"', await pg.locator('[data-mes-inteiro]').count() == 1)
         ok('período: campos mantêm as datas', await pg.input_value('#cc-de') == de.isoformat() and await pg.input_value('#cc-ate') == ate.isoformat())
-        linhas = await pg.locator('table tbody tr').all_inner_texts()
+        linhas = await pg.locator('[aria-labelledby=t-extrato] table tbody tr').all_inner_texts()
         ok('período: saldo anterior + só a carga B', len(linhas) == 2 and 'B2' in linhas[1], linhas)
         ok('período: saldo anterior com a data do "De"', de.strftime('%d/%m/%Y') in linhas[0], linhas[:1])
         ok('período: saldo anterior −4.400, débito 2.000, saldo final 6.400',
@@ -125,7 +125,7 @@ async def main():
 
         # produtor junto com o período
         await pg.select_option('[data-produtor]', label='Pedro'); await pg.wait_for_timeout(600)
-        ok('produtor + período: Pedro não tem nada no período', await pg.locator('table').count() == 0 and await pg.input_value('#cc-de') == de.isoformat())
+        ok('produtor + período: Pedro não tem nada no período', await pg.locator('[aria-labelledby=t-extrato] table').count() == 0 and await pg.input_value('#cc-de') == de.isoformat())
         await pg.select_option('[data-produtor]', value=''); await pg.wait_for_timeout(600)
 
         # data inválida
@@ -135,7 +135,7 @@ async def main():
         # Enter também filtra; datas trocadas são acertadas
         await pg.fill('#cc-de', m1.replace(day=30 if m1.month != 2 else 28).isoformat()); await pg.fill('#cc-ate', dB.isoformat())
         await pg.press('#cc-ate', 'Enter'); await pg.wait_for_timeout(700)
-        linhas = await pg.locator('table tbody tr').all_inner_texts()
+        linhas = await pg.locator('[aria-labelledby=t-extrato] table tbody tr').all_inner_texts()
         ok('Enter filtra e datas trocadas viram De ≤ Até', await pg.input_value('#cc-de') == dB.isoformat() and len(linhas) == 3, linhas)
 
         # Mês inteiro volta ao normal

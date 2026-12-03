@@ -12,7 +12,7 @@ import { importarQualquerPlanilha } from '../../components/importar.js';
 import { camposRecebimento, ligarRecebimento, lerRecebimento, gravarRecebimento, desligar, lerLigacao, idsLigados } from './ligacao-caixa.js';
 
 let ligados = { movimentos: new Set(), entregas: new Set() }; // o que já foi lançado no Caixa
-import { linhasContaCorrente, extratoContaCorrente } from './calculos.js';
+import { linhasContaCorrente, extratoContaCorrente, cargasDoPeriodo, codigoCarga } from './calculos.js';
 import { gerarExcelConta, descricaoDaLinha } from './exportar-conta.js';
 import { gerarPdfConta } from './exportar-conta-pdf.js';
 import { TIPOS_MOVIMENTO } from './tabelas.js';
@@ -56,6 +56,7 @@ export default {
     <p><strong>Crédito</strong>: o que ela já recebeu. A parte do produtor nos insumos vira um "a receber" no Caixa: quando ele pagar, marque como recebido no <strong>Extrato</strong> e o crédito aparece aqui sozinho. Outros recebimentos, lance em <strong>Lançar recebimento</strong>. Ali também dá para lançar um valor a receber que não veio de carga.</p>
     <p><strong>Ligado ao Caixa</strong>: o recebimento pode entrar também como <strong>entrada</strong> numa conta do Caixa da Família (marque "Lançar também como entrada no Caixa"). Mudar ou excluir aqui muda ou exclui lá. As linhas lançadas no Caixa mostram "no Caixa".</p>
     <p><strong>Período</strong>: a conta corrente abre com o mês inteiro. Para ver só alguns dias, mude as datas em <strong>De</strong> e <strong>Até</strong> e toque em <strong>Filtrar</strong> (pode pegar mais de um mês, por exemplo de 15/07 a 15/08). O saldo anterior passa a ser o do dia antes do "De". <strong>Mês inteiro</strong> volta ao normal; trocar o mês no topo também. O Excel e o PDF saem com o período escolhido.</p>
+    <p><strong>Cargas do período</strong>: acima do movimento aparecem as cargas da conta no período, somadas por produtor: o <strong>total da resina</strong> (kg × R$ do kg), o arrendamento, a parte que fica com o produtor e a <strong>%</strong> que cada um representa do total. Escolha um produtor (ou toque no nome dele) para ver as cargas dele, uma por linha, com a % dele.</p>
     <p><strong>Saldo</strong>: vem desde a primeira carga. Negativo quer dizer que ainda falta receber.</p>
     <p><strong>UNI.</strong> é o valor de um tambor (média de kg por tambor × preço do kg). Assim, débito = tambores × UNI. × % do arrendamento.</p>
     <p><strong>Exportar Excel</strong> gera a planilha do mês com as mesmas colunas da planilha da empresa, com o saldo em fórmula. <strong>Exportar PDF</strong> gera o mesmo movimento em PDF, com o resumo do mês em cima, bom para imprimir ou mandar para o produtor. Os dois respeitam a conta e o produtor escolhidos.</p>
@@ -87,6 +88,8 @@ export default {
     const todas = linhasContaCorrente(cargas, itensPorCarga, movimentos, titularId, insumos);
     const periodo = periodoDaTela();
     const ext = extratoContaCorrente(todas, periodo.de, diaSeguinte(periodo.ate), filtro.produtor || null);
+    // cargas do período de todos os produtores (a % de cada um é sobre o total da conta)
+    const cargasPer = cargasDoPeriodo(extratoContaCorrente(todas, periodo.de, diaSeguinte(periodo.ate)).linhas);
     const produtoresDaConta = [...new Set(todas.map((l) => l.produtor_id).filter(Boolean))]
       .sort((a, b) => nomeProdutor(a).localeCompare(nomeProdutor(b), 'pt-BR'));
     const nomeConta = (id) => (id === SEM_CONTA ? 'Sem conta' : titular(id)?.nome ?? 'Conta excluída');
@@ -133,6 +136,8 @@ export default {
         ${quadro(periodo.escolhido ? 'Saldo no fim do período' : 'Saldo no fim do mês', `<span class="${corSaldo(ext.saldoFinal)}">${brl(Math.abs(ext.saldoFinal))}</span>`, `<p class="text-xs font-semibold ${corSaldo(ext.saldoFinal)}">${situacao(ext.saldoFinal)}</p>`)}
       </div>
 
+      ${secaoCargas(cargasPer, filtro.produtor, periodo.escolhido ? textoPeriodo : mes)}
+
       <section class="card p-0" aria-labelledby="t-extrato">
         <h2 id="t-extrato" class="card-titulo px-4 pt-4">Movimento de ${esc(periodo.escolhido ? textoPeriodo : mes)} <span class="text-sm font-normal text-stone-600 dark:text-stone-400">· valores em R$</span></h2>
         ${ext.linhas.length ? `
@@ -178,6 +183,10 @@ export default {
       } else if (b.dataset.mesInteiro !== undefined) {
         filtro.de = ''; filtro.ate = '';
         ctx.atualizar();
+      } else if (b.dataset.verProdutor) {
+        filtro.produtor = b.dataset.verProdutor;
+        await ctx.atualizar();
+        el.querySelector('#cc-produtor')?.focus();
       } else if (b.dataset.conta) {
         filtro.conta = b.dataset.conta;
         filtro.produtor = '';
@@ -216,6 +225,80 @@ export default {
 
 /** Final do nome do arquivo: "2026-11" para o mês inteiro, "2026-07-15-a-2026-08-15" para um período */
 const sufixoArquivo = (p) => (p.escolhido ? `${p.de}-a-${p.ate}` : p.de.slice(0, 7));
+
+// ---------- cargas do período (total de cada produtor e a % dele)
+/**
+ * Sem produtor escolhido: uma linha por produtor, com o total da resina, o arrendamento, a parte dele
+ * e quanto ele representa das cargas da conta. Com produtor: as cargas dele, uma por linha.
+ */
+function secaoCargas(r, produtorId, textoPeriodo) {
+  const th = (c, i, direita = 1) => `<th scope="col" class="px-1.5 py-2 font-semibold ${i >= direita ? 'text-right' : ''}">${c}</th>`;
+  const td = 'whitespace-nowrap px-1.5 py-2 text-right';
+  const cabeca = 'border-y border-stone-200 bg-stone-50 text-left text-xs uppercase text-stone-600 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-400';
+  const pe = 'border-t-2 border-stone-200 font-semibold dark:border-stone-700';
+  const titulo = (t) => `<h2 id="t-cargas" class="card-titulo px-4 pt-4">${t} <span class="text-sm font-normal text-stone-600 dark:text-stone-400">· ${esc(textoPeriodo)}</span></h2>`;
+
+  if (!produtorId) {
+    if (!r.produtores.length) return '';
+    const t = r.total;
+    return `<section class="card p-0" aria-labelledby="t-cargas" data-cargas-periodo>
+      ${titulo('Cargas por produtor')}
+      <p class="dica px-4 pt-1">Total da resina = kg × R$ do kg. A % é quanto cada produtor representa do total das cargas desta conta no período. Toque no nome para ver as cargas dele.</p>
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full min-w-[48rem] text-sm tabular-nums">
+          <thead class="${cabeca}"><tr>${['Produtor', 'Cargas', 'Tbs', 'kg', 'Total da resina', 'Arrendamento', 'Parte do produtor', '% do total'].map((c, i) => th(c, i)).join('')}</tr></thead>
+          <tbody class="divide-y divide-stone-100 dark:divide-stone-800">${r.produtores.map((p) => `<tr>
+            <td class="px-1.5 py-2">${botaoProdutor(p.produtor_id)}</td>
+            <td class="${td}">${p.cargas}</td><td class="${td}">${numero(p.tbs, 1)}</td><td class="${td}">${numero(p.kg, 2)}</td>
+            <td class="${td}">${moeda(p.valor)}</td><td class="${td}">${moeda(p.arrendamento)}</td><td class="${td}">${moeda(p.parte)}</td>
+            <td class="${td} font-semibold">${pct(p.pct)}</td></tr>`).join('')}</tbody>
+          <tfoot class="${pe}"><tr><td class="px-1.5 py-2">Total</td><td class="${td}">${t.cargas}</td><td class="${td}">${numero(t.tbs, 1)}</td><td class="${td}">${numero(t.kg, 2)}</td>
+            <td class="${td}">${moeda(t.valor)}</td><td class="${td}">${moeda(t.arrendamento)}</td><td class="${td}">${moeda(t.parte)}</td><td class="${td}">100%</td></tr></tfoot>
+        </table>
+      </div>
+      <ul class="grid gap-2 px-4 pb-4 pt-2 md:hidden">${r.produtores.map((p) => `<li class="rounded-xl border border-stone-200 p-3 text-sm dark:border-stone-800">
+        <div class="flex items-start justify-between gap-3">${botaoProdutor(p.produtor_id)}<span class="shrink-0 font-semibold tabular-nums">${pct(p.pct)}</span></div>
+        <p class="mt-1 tabular-nums text-stone-600 dark:text-stone-400">${p.cargas} ${p.cargas === 1 ? 'carga' : 'cargas'} · ${numero(p.tbs, 1)} Tbs · ${numero(p.kg, 2)} kg</p>
+        <p class="mt-0.5 tabular-nums">Total ${brl(p.valor)} · Arrendamento ${brl(p.arrendamento)} · Parte dele ${brl(p.parte)}</p></li>`).join('')}
+        <li class="px-1 text-sm font-semibold tabular-nums">Total: ${t.cargas} ${t.cargas === 1 ? 'carga' : 'cargas'} · ${brl(t.valor)}</li></ul>
+    </section>`;
+  }
+
+  const p = r.produtores.find((x) => x.produtor_id === produtorId);
+  const nome = esc(nomeProdutor(produtorId));
+  if (!p) return `<section class="card" aria-labelledby="t-cargas" data-cargas-periodo><h2 id="t-cargas" class="card-titulo">Cargas de ${nome}</h2><p class="dica">Nenhuma carga de ${nome} nesta conta no período.</p></section>`;
+  return `<section class="card p-0" aria-labelledby="t-cargas" data-cargas-periodo>
+    ${titulo(`Cargas de ${nome}`)}
+    <div class="grid grid-cols-2 gap-2 px-4 pt-3 lg:grid-cols-4">
+      ${quadro('Cargas', `${p.cargas}`, `<p class="text-xs text-stone-600 dark:text-stone-400">${numero(p.tbs, 1)} Tbs · ${numero(p.kg, 2)} kg</p>`)}
+      ${quadro('Total da resina', brl(p.valor), '<p class="text-xs text-stone-600 dark:text-stone-400">kg × R$ do kg</p>')}
+      ${quadro('Arrendamento', brl(p.arrendamento), '<p class="text-xs text-stone-600 dark:text-stone-400">Fica com a proprietária</p>')}
+      ${quadro('Parte do produtor', brl(p.parte), '<p class="text-xs text-stone-600 dark:text-stone-400">Fica com ele</p>')}
+    </div>
+    <p class="px-4 pt-3 text-sm" data-pct-produtor><strong>${nome}</strong> representa <strong>${pct(p.pct)}</strong> do total das cargas desta conta no período (${brl(p.valor)} de ${brl(r.total.valor)}).</p>
+    <div class="hidden overflow-x-auto pt-2 md:block">
+      <table class="w-full min-w-[48rem] text-sm tabular-nums">
+        <thead class="${cabeca}"><tr>${['Data', 'Carga', 'Destino', 'Tbs', 'kg', 'R$ do kg', 'Total', '% arr.', 'Arrendamento', 'Parte dele'].map((c, i) => th(c, i, 3)).join('')}</tr></thead>
+        <tbody class="divide-y divide-stone-100 dark:divide-stone-800">${p.linhas.map((l) => `<tr>
+          <td class="whitespace-nowrap px-1.5 py-2">${dataCompleta(l.data)}</td>
+          <td class="whitespace-nowrap px-1.5 py-2"><a href="#carga/${l.carga_id}" class="font-medium underline-offset-2 hover:underline">${codigoCarga(l.carga)}</a></td>
+          <td class="px-1.5 py-2">${esc(l.destino || '')}</td>
+          <td class="${td}">${numero(l.tbs, 1)}</td><td class="${td}">${numero(l.kg, 2)}</td><td class="${td}">${moeda(l.preco)}</td>
+          <td class="${td}">${moeda(l.valor)}</td><td class="${td}">${pct(l.pct)}</td><td class="${td}">${moeda(l.debito)}</td><td class="${td}">${moeda(l.parte)}</td></tr>`).join('')}</tbody>
+        <tfoot class="${pe}"><tr><td class="px-1.5 py-2" colspan="3">Total</td><td class="${td}">${numero(p.tbs, 1)}</td><td class="${td}">${numero(p.kg, 2)}</td><td></td>
+          <td class="${td}">${moeda(p.valor)}</td><td></td><td class="${td}">${moeda(p.arrendamento)}</td><td class="${td}">${moeda(p.parte)}</td></tr></tfoot>
+      </table>
+    </div>
+    <ul class="grid gap-2 px-4 pb-4 pt-2 md:hidden">${p.linhas.map((l) => `<li class="rounded-xl border border-stone-200 p-3 text-sm dark:border-stone-800">
+      <a href="#carga/${l.carga_id}" class="font-medium underline-offset-2 hover:underline">${codigoCarga(l.carga)}</a>
+      <p class="mt-0.5 text-stone-600 dark:text-stone-400">${[dataCompleta(l.data), l.destino].filter(Boolean).map(esc).join(' · ')}</p>
+      <p class="mt-0.5 tabular-nums text-stone-600 dark:text-stone-400">${numero(l.tbs, 1)} Tbs · ${numero(l.kg, 2)} kg · ${brl(l.preco)}/kg · ${pct(l.pct)} arr.</p>
+      <p class="mt-0.5 tabular-nums">Total ${brl(l.valor)} · Arrendamento ${brl(l.debito)} · Parte dele ${brl(l.parte)}</p></li>`).join('')}</ul>
+    <div class="pb-4 max-md:hidden"></div>
+  </section>`;
+}
+
+const botaoProdutor = (id) => `<button type="button" class="flex cursor-pointer items-center gap-2 text-left font-medium underline-offset-2 hover:underline" data-ver-produtor="${esc(id)}" aria-label="Ver as cargas de ${esc(nomeProdutor(id))}">${bolinha(corProdutor(id))}<span>${esc(nomeProdutor(id))}</span></button>`;
 
 // ---------- linhas do extrato
 /** Valor sem o "R$" (a tabela avisa que os valores são em reais, como na planilha) */

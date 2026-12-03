@@ -3,7 +3,7 @@
 import { faturaDe, vencimentoFatura, dividirParcelas, parcelasDaCompra } from '../src/lib/faturas.js';
 import { somarMeses, lerValor, valorParaCampo, brl, esc, diasAte, quandoVence, somarDias, nomeMes, lerNumero, numeroParaCampo } from '../src/lib/format.js';
 import { PALETAS, calcularTema, contraste, oklch, hexDe, coresDasPreferencias } from '../src/lib/temas.js';
-import { calcularCarga, diferencaDePeso, precoNaData, proximoNumero, codigoCarga, resumoDasCargas, linhasContaCorrente, extratoContaCorrente, comparativoInsumos, totalDoInsumo, pctDoProdutor, parteDoProdutor, divisaoDaEntrega, divisaoPorConta, creditosDoCaixa, aReceberPorConta } from '../src/modulos/resina/calculos.js';
+import { calcularCarga, diferencaDePeso, precoNaData, proximoNumero, codigoCarga, resumoDasCargas, linhasContaCorrente, extratoContaCorrente, cargasDoPeriodo, comparativoInsumos, totalDoInsumo, pctDoProdutor, parteDoProdutor, divisaoDaEntrega, divisaoPorConta, creditosDoCaixa, aReceberPorConta } from '../src/modulos/resina/calculos.js';
 import { numeroBR, dataDaCelula, lerPlanilhaConta, entenderLinha, produtorDaLinha, produtoParecido, montarImportacao } from '../src/modulos/resina/importar-conta.js';
 import { proximasDatas, completarLancamentos, completarAssinaturas, limiteRecorrencia, mesesEntre, SEMANAL, mudancasNaSequencia } from '../src/lib/recorrencia.js';
 import { gastosPorCategoria, itensDaCategoria, saidasReais, totalDoCartao, resumoPorArea, entradasPorCategoria, situacaoFatura, dividirAjustes, saldoAoFimDoDia, faturasAPagar, entradas, transferenciasDeFora } from '../src/lib/calculos.js';
@@ -158,6 +158,13 @@ t('preferência inválida volta ao padrão',coresDasPreferencias({paleta:'person
   t('conta: filtro por produtor', [soA.saldoAnterior, soA.debito, soA.credito], [-2400, 2000, 0]);
   t('conta: CPF separado do CNPJ', extratoContaCorrente(linhasContaCorrente([c1, c2, c3], itens, movs, 'cpf'), '2026-11-01', '2026-12-01').saldoFinal, -2500 + 99);
   t('conta: mês sem movimento mantém o saldo', extratoContaCorrente(linhas, '2026-12-01', '2027-01-01').saldoFinal, -4900);
+  // cargas do período: total de cada produtor e a % dele (outubro: c1 com a 6 Tbs e b 4 Tbs)
+  const cp = cargasDoPeriodo(extratoContaCorrente(linhas, '2026-10-01', '2026-11-01').linhas);
+  t('cargas: uma linha por produtor', cp.produtores.map((p) => p.produtor_id), ['a', 'b']);
+  t('cargas: total, arrendamento e parte do produtor', cp.produtores.map((p) => [p.valor, p.arrendamento, p.parte]), [[6000, 2400, 3600], [4000, 2000, 2000]]);
+  t('cargas: % de cada um sobre o total', cp.produtores.map((p) => p.pct), [60, 40]);
+  t('cargas: totais (1 carga com 2 produtores)', [cp.total.cargas, cp.total.tbs, cp.total.valor, cp.total.arrendamento, cp.total.parte], [1, 10, 10000, 4400, 5600]);
+  t('cargas: lançamentos não entram', cargasDoPeriodo(extratoContaCorrente(linhas, '2026-11-01', '2026-12-01').linhas).produtores.map((p) => [p.produtor_id, p.cargas, p.pct]), [['a', 1, 100]]);
 }
 
 // módulo Resina: insumos × produção (quem gasta mais insumo por kg de resina)

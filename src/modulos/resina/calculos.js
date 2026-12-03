@@ -131,7 +131,7 @@ export function linhasContaCorrente(cargas, itensPorCarga, movimentos, titularId
       linhas.push({
         tipo: 'carga', carga_id: c.id, carga: c, data: c.data, produtor_id: l.produtor_id,
         nota: c.nota || '', destino: c.destino || '', tbs: l.tbs || 0, pct: pctArr, kg: l.kg,
-        media, preco: c.preco_kg || 0,
+        media, preco: c.preco_kg || 0, valor: l.valor, parte: l.produtor,
         credito: 0, debito: l.arrendamento,
       });
     });
@@ -181,6 +181,36 @@ export function extratoContaCorrente(linhas, inicio, fim, produtorId = null) {
   const debito = centavos(periodo.reduce((s, l) => s + l.debito, 0));
   const saldoAnterior = centavos(saldo - credito + debito);
   return { saldoAnterior, linhas: periodo, credito, debito, saldoFinal: saldo };
+}
+
+/**
+ * Cargas de um período da conta corrente, somadas por produtor (quadro "Cargas do período").
+ * Recebe as linhas do extrato (de todos os produtores) e devolve, para cada produtor:
+ * cargas, Tbs, kg, valor total da resina (kg × R$ do kg), arrendamento, a parte que fica com ele
+ * e `pct` = quanto ele representa do valor de todas as cargas da conta no período.
+ */
+export function cargasDoPeriodo(linhas) {
+  const porProdutor = new Map();
+  const total = { cargas: new Set(), tbs: 0, kg: 0, valor: 0, arrendamento: 0, parte: 0 };
+  for (const l of linhas) {
+    if (l.tipo !== 'carga') continue;
+    const p = porProdutor.get(l.produtor_id) || porProdutor.set(l.produtor_id, { produtor_id: l.produtor_id, cargas: 0, tbs: 0, kg: 0, valor: 0, arrendamento: 0, parte: 0, linhas: [] }).get(l.produtor_id);
+    p.cargas++;
+    p.linhas.push(l);
+    total.cargas.add(l.carga_id);
+    for (const [k, v] of [['tbs', l.tbs], ['kg', l.kg], ['valor', l.valor], ['arrendamento', l.debito], ['parte', l.parte]]) {
+      p[k] += v || 0;
+      total[k] += v || 0;
+    }
+  }
+  const produtores = [...porProdutor.values()].map((p) => ({
+    ...p, valor: centavos(p.valor), arrendamento: centavos(p.arrendamento), parte: centavos(p.parte),
+    pct: total.valor > 0 ? (p.valor / total.valor) * 100 : 0,
+  })).sort((a, b) => b.valor - a.valor);
+  return {
+    produtores,
+    total: { ...total, cargas: total.cargas.size, valor: centavos(total.valor), arrendamento: centavos(total.arrendamento), parte: centavos(total.parte) },
+  };
 }
 
 /**
