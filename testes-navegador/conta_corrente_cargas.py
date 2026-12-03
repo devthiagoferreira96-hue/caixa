@@ -47,6 +47,23 @@ async def filtrar(pg, de, ate):
     await pg.fill('#cc-de', de); await pg.fill('#cc-ate', ate)
     await pg.click('[data-filtrar-periodo]'); await pg.wait_for_timeout(700)
 
+def textos_do_pdf(dados):
+    """Os textos desenhados no PDF (o conteúdo não é comprimido: cada texto é "(...) Tj", com acentos em \\ooo)"""
+    s = dados.decode('latin-1')
+    out = []
+    for m in re.finditer(r'\(((?:\\.|[^\\)])*)\) Tj', s):
+        t = re.sub(r'\\([0-7]{3})', lambda x: chr(int(x.group(1), 8)), m.group(1))
+        out.append(re.sub(r'\\(.)', r'\1', t).encode('latin-1').decode('cp1252'))
+    return out
+
+async def baixar_pdf(pg, nome):
+    async with pg.expect_download() as d:
+        await pg.click('[data-exportar-pdf]')
+    dl = await d.value
+    caminho = os.path.join(SAIDA, nome)
+    await dl.save_as(caminho)
+    return textos_do_pdf(open(caminho, 'rb').read())
+
 async def main():
     hoje = datetime.date.today()
     ini = hoje.replace(day=1)
@@ -55,7 +72,7 @@ async def main():
     dA, dB, dC = m2.replace(day=20), m1.replace(day=5), m1.replace(day=20)
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME) if CHROME else await p.chromium.launch()
-        ctx = await b.new_context(viewport={'width': 1280, 'height': 900})
+        ctx = await b.new_context(viewport={'width': 1280, 'height': 900}, accept_downloads=True)
         pg = await ctx.new_page()
         erros = []
         pg.on('pageerror', lambda e: erros.append(str(e)))
@@ -88,6 +105,15 @@ async def main():
         mov = await pg.locator('[aria-labelledby=t-extrato] table tbody tr').count()
         ok('movimento continua igual (saldo anterior + 4 linhas)', mov == 5, mov)
 
+        # PDF com todos os produtores: "Cargas por produtor" com total e %
+        tx = await baixar_pdf(pg, 'cargas-todos.pdf')
+        ok('PDF: título "Cargas por produtor"', any(t.startswith('Cargas por produtor') for t in tx), tx[:30])
+        i = tx.index('João') if 'João' in tx else -1
+        ok('PDF: linha do João com total, arrendamento, parte e 80%', i >= 0 and tx[i:i + 8] == ['João', '3', '16', '3.200', '16.000,00', '6.400,00', '9.600,00', '80%'], tx[i:i + 8])
+        ok('PDF: linha do Pedro com 20%', '20%' in tx and 'Pedro' in tx)
+        ok('PDF: total 20.000 e 100%', '20.000,00' in tx and '100%' in tx)
+        ok('PDF: movimento continua lá', any(t.startswith('Movimento de') for t in tx))
+
         # tocar no nome do produtor escolhe ele
         await sec.locator('[data-ver-produtor]').first.click(); await pg.wait_for_timeout(700)
         ok('tocar no nome escolhe o produtor', await pg.locator('#cc-produtor option:checked').inner_text() == 'João')
@@ -99,6 +125,11 @@ async def main():
         cs = await sec.locator('table tbody tr').all_inner_texts()
         ok('uma linha por carga dele, com % arr. e parte', len(cs) == 3 and '40%' in cs[0] and '3.600,00' in cs[0] and '3.000,00' in cs[1], cs)
         ok('período continua escolhido', await pg.input_value('#cc-de') == dA.isoformat())
+        tx = await baixar_pdf(pg, 'cargas-joao.pdf')
+        ok('PDF do João: "Cargas de João"', any(t.startswith('Cargas de João') for t in tx))
+        ok('PDF do João: a % dele', any('João representa 80%' in t for t in tx), [t for t in tx if 'representa' in t])
+        ok('PDF do João: uma linha por carga com % arr. e parte', all(x in tx for x in ['C-' + dA.strftime('%Y') + '-0001', '6.000,00', '40%', '3.600,00']) and 'Pedro' not in ' '.join(tx))
+        ok('PDF do João: total 3 cargas', '3 cargas' in tx)
 
         # período só com a carga B: João é 100%
         await filtrar(pg, dB.isoformat(), dB.isoformat())

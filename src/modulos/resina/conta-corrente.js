@@ -59,7 +59,7 @@ export default {
     <p><strong>Cargas do período</strong>: acima do movimento aparecem as cargas da conta no período, somadas por produtor: o <strong>total da resina</strong> (kg × R$ do kg), o arrendamento, a parte que fica com o produtor e a <strong>%</strong> que cada um representa do total. Escolha um produtor (ou toque no nome dele) para ver as cargas dele, uma por linha, com a % dele.</p>
     <p><strong>Saldo</strong>: vem desde a primeira carga. Negativo quer dizer que ainda falta receber.</p>
     <p><strong>UNI.</strong> é o valor de um tambor (média de kg por tambor × preço do kg). Assim, débito = tambores × UNI. × % do arrendamento.</p>
-    <p><strong>Exportar Excel</strong> gera a planilha do mês com as mesmas colunas da planilha da empresa, com o saldo em fórmula. <strong>Exportar PDF</strong> gera o mesmo movimento em PDF, com o resumo do mês em cima, bom para imprimir ou mandar para o produtor. Os dois respeitam a conta e o produtor escolhidos.</p>
+    <p><strong>Exportar Excel</strong> gera a planilha do mês com as mesmas colunas da planilha da empresa, com o saldo em fórmula. <strong>Exportar PDF</strong> gera o mesmo movimento em PDF, com o resumo do mês e as cargas do período (total e % de cada produtor) em cima, bom para imprimir ou mandar para o produtor. Os dois respeitam a conta e o produtor escolhidos.</p>
     <p><strong>Importar planilha</strong> lê a planilha "Conta corrente arrendo" da empresa. Antes de gravar, mostra como cada linha foi entendida (carga, insumo ou PIX/lançamento) para você conferir e corrigir.</p>`,
 
   async render(el, ctx) {
@@ -219,7 +219,7 @@ export default {
         const conta = filtro.conta === SEM_CONTA ? 'Sem conta' : nomeTitular(titularId);
         const produtor = filtro.produtor ? nomeProdutor(filtro.produtor) : '';
         try {
-          const bytes = gerarPdfConta({ conta, periodo: textoPeriodo, produtor, inicio: periodo.de, extrato: ext, nomeProdutor, textoInsumo, escolhido: periodo.escolhido });
+          const bytes = gerarPdfConta({ conta, periodo: textoPeriodo, produtor, inicio: periodo.de, extrato: ext, nomeProdutor, textoInsumo, escolhido: periodo.escolhido, cargas: cargasPer, produtorId: filtro.produtor });
           const nome = `conta-corrente-${nomeConta(filtro.conta)}${produtor ? `-${produtor}` : ''}-${sufixoArquivo(periodo)}.pdf`.replace(/[\\/:*?"<>|\s]+/g, '-');
           const arquivo = new File([bytes], nome, { type: 'application/pdf' });
           if (await entregar(arquivo, 'Conta corrente')) toast(`PDF gerado: ${nome}`);
