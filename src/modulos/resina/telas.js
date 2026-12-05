@@ -5,5 +5,6 @@ import carga from './carga.js';
 import cadastros from './cadastros.js';
 import contaCorrente from './conta-corrente.js';
 import insumos from './insumos.js';
+import extratoProdutor from './extrato-produtor.js';
 
-export const TELAS_RESINA = { resina: producao, cargas, carga, 'resina-cadastros': cadastros, 'conta-corrente': contaCorrente, insumos };
+export const TELAS_RESINA = { resina: producao, cargas, carga, 'resina-cadastros': cadastros, 'conta-corrente': contaCorrente, 'extrato-produtor': extratoProdutor, insumos };

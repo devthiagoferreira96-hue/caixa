@@ -3,7 +3,7 @@
 import { faturaDe, vencimentoFatura, dividirParcelas, parcelasDaCompra } from '../src/lib/faturas.js';
 import { somarMeses, lerValor, valorParaCampo, brl, esc, diasAte, quandoVence, somarDias, nomeMes, lerNumero, numeroParaCampo } from '../src/lib/format.js';
 import { PALETAS, calcularTema, contraste, oklch, hexDe, coresDasPreferencias } from '../src/lib/temas.js';
-import { calcularCarga, diferencaDePeso, precoNaData, proximoNumero, codigoCarga, resumoDasCargas, linhasContaCorrente, extratoContaCorrente, cargasDoPeriodo, comparativoInsumos, totalDoInsumo, pctDoProdutor, parteDoProdutor, divisaoDaEntrega, divisaoPorConta, creditosDoCaixa, aReceberPorConta } from '../src/modulos/resina/calculos.js';
+import { calcularCarga, diferencaDePeso, precoNaData, proximoNumero, codigoCarga, resumoDasCargas, linhasContaCorrente, extratoContaCorrente, cargasDoPeriodo, extratoDoProdutor, comparativoInsumos, totalDoInsumo, pctDoProdutor, parteDoProdutor, divisaoDaEntrega, divisaoPorConta, creditosDoCaixa, aReceberPorConta } from '../src/modulos/resina/calculos.js';
 import { numeroBR, dataDaCelula, lerPlanilhaConta, entenderLinha, produtorDaLinha, produtoParecido, montarImportacao } from '../src/modulos/resina/importar-conta.js';
 import { proximasDatas, completarLancamentos, completarAssinaturas, limiteRecorrencia, mesesEntre, SEMANAL, mudancasNaSequencia } from '../src/lib/recorrencia.js';
 import { gastosPorCategoria, itensDaCategoria, saidasReais, totalDoCartao, resumoPorArea, entradasPorCategoria, situacaoFatura, dividirAjustes, saldoAoFimDoDia, faturasAPagar, entradas, transferenciasDeFora } from '../src/lib/calculos.js';
@@ -165,6 +165,32 @@ t('preferência inválida volta ao padrão',coresDasPreferencias({paleta:'person
   t('cargas: % de cada um sobre o total', cp.produtores.map((p) => p.pct), [60, 40]);
   t('cargas: totais (1 carga com 2 produtores)', [cp.total.cargas, cp.total.tbs, cp.total.valor, cp.total.arrendamento, cp.total.parte], [1, 10, 10000, 4400, 5600]);
   t('cargas: lançamentos não entram', cargasDoPeriodo(extratoContaCorrente(linhas, '2026-11-01', '2026-12-01').linhas).produtores.map((p) => [p.produtor_id, p.cargas, p.pct]), [['a', 1, 100]]);
+  // extrato do produtor: cargas dele de todas as contas (histórico) e insumos só como informação
+  const ins = [
+    { id: 'i1', entrega_id: 'e1', produtor_id: 'b', titular_id: 'cnpj', data: '2026-10-21', quantidade: 2, valor_unitario: 100, pct_produtor: 50, criado_em: '1' },
+    { id: 'i2', entrega_id: 'e2', produtor_id: 'b', titular_id: 'cpf', data: '2026-11-07', quantidade: 1, valor_unitario: 80, criado_em: '2' },
+    { id: 'i3', entrega_id: 'e3', produtor_id: 'b', titular_id: 'cpf', data: '2026-11-08', quantidade: 1, valor_unitario: 30, pct_produtor: 0, criado_em: '3' },
+    { id: 'i4', entrega_id: 'e4', produtor_id: 'b', data: '2026-11-09', quantidade: 1, valor_unitario: 10, criado_em: '4' },
+    { id: 'i5', entrega_id: 'e1', produtor_id: 'a', titular_id: 'cnpj', data: '2026-10-21', quantidade: 1, valor_unitario: 50, criado_em: '5' },
+  ];
+  const lanc = [
+    { id: 'l1', tipo: 'entrada', resina_receber_id: 'e1', resina_produtor_id: 'b', resina_titular_id: 'cnpj', pago: true, data_pagamento: '2026-10-30', valor: 100 },
+    { id: 'l2', tipo: 'entrada', resina_receber_id: 'e2', resina_produtor_id: 'b', resina_titular_id: 'cpf', pago: false, vencimento: '2026-12-01', valor: 80 },
+    { id: 'l3', tipo: 'entrada', resina_receber_id: 'e1', resina_produtor_id: 'a', resina_titular_id: 'cnpj', pago: false, valor: 50 },
+  ];
+  const xb = extratoDoProdutor({ cargas: [c3, c1, c2], itensPorCarga: itens, insumos: ins, lancamentos: lanc, produtorId: 'b', de: '2026-10-01', ate: '2026-11-30' });
+  t('produtor: cargas dele de todas as contas, em ordem', xb.cargas.map((l) => [l.carga_id, l.titular_id]), [['c1', 'cnpj'], ['c3', 'cpf']]);
+  t('produtor: % dele = 100 − arrendamento', xb.cargas.map((l) => [l.pct_arr, l.pct_dele]), [[50, 50], [50, 50]]);
+  t('produtor: valor, arrendamento e parte dele', xb.cargas.map((l) => [l.valor, l.arrendamento, l.parte]), [[4000, 2000, 2000], [5000, 2500, 2500]]);
+  t('produtor: insumos só dele', xb.insumos.map((l) => l.insumo.id), ['i1', 'i2', 'i3', 'i4']);
+  t('produtor: parte dele nos insumos', xb.insumos.map((l) => l.parte), [100, 80, 0, 10]);
+  t('produtor: situação de cada insumo', xb.insumos.map((l) => l.situacao.estado), ['recebido', 'pendente', 'nada', 'sem']);
+  t('produtor: data em que devolveu', xb.insumos[0].situacao.data, '2026-10-30');
+  t('produtor: totais', [xb.total.cargas, xb.total.valor, xb.total.arrendamento, xb.total.parte, xb.total.insumos, xb.total.insumosDele, xb.total.devolvido, xb.total.aDevolver, xb.total.semCaixa],
+    [2, 9000, 4500, 4500, 320, 190, 100, 80, 10]);
+  const xp = extratoDoProdutor({ cargas: [c1, c2, c3], itensPorCarga: itens, insumos: ins, lancamentos: lanc, produtorId: 'b', de: '2026-11-06', ate: '2026-11-06' });
+  t('produtor: período com o último dia incluído', [xp.cargas.map((l) => l.carga_id), xp.insumos.length], [['c3'], 0]);
+
 }
 
 // módulo Resina: insumos × produção (quem gasta mais insumo por kg de resina)

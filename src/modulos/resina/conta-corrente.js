@@ -15,6 +15,7 @@ let ligados = { movimentos: new Set(), entregas: new Set() }; // o que já foi l
 import { linhasContaCorrente, extratoContaCorrente, cargasDoPeriodo, codigoCarga } from './calculos.js';
 import { gerarExcelConta, descricaoDaLinha } from './exportar-conta.js';
 import { gerarPdfConta } from './exportar-conta-pdf.js';
+import { filtroProdutor } from './extrato-produtor.js';
 import { TIPOS_MOVIMENTO } from './tabelas.js';
 import { numero, media, pct, quadro, bolinha, nomeProdutor, corProdutor, titular, nomeTitular, seDesligado } from './comum.js';
 
@@ -57,6 +58,7 @@ export default {
     <p><strong>Ligado ao Caixa</strong>: o recebimento pode entrar também como <strong>entrada</strong> numa conta do Caixa da Família (marque "Lançar também como entrada no Caixa"). Mudar ou excluir aqui muda ou exclui lá. As linhas lançadas no Caixa mostram "no Caixa".</p>
     <p><strong>Período</strong>: a conta corrente abre com o mês inteiro. Para ver só alguns dias, mude as datas em <strong>De</strong> e <strong>Até</strong> e toque em <strong>Filtrar</strong> (pode pegar mais de um mês, por exemplo de 15/07 a 15/08). O saldo anterior passa a ser o do dia antes do "De". <strong>Mês inteiro</strong> volta ao normal; trocar o mês no topo também. O Excel e o PDF saem com o período escolhido.</p>
     <p><strong>Cargas do período</strong>: acima do movimento aparecem as cargas da conta no período, somadas por produtor: o <strong>total da resina</strong> (kg × R$ do kg), o arrendamento, a parte que fica com o produtor e a <strong>%</strong> que cada um representa do total. Escolha um produtor (ou toque no nome dele) para ver as cargas dele, uma por linha, com a % dele.</p>
+    <p><strong>Extrato do produtor</strong>: aqui aparece a parte da proprietária (o que vai para o Caixa). Para mandar ao produtor o lado <em>dele</em> (a parte dele nas cargas e os insumos, de todas as contas), toque em <strong>Extrato do produtor</strong>: abre com o produtor e o período escolhidos.</p>
     <p><strong>Saldo</strong>: vem desde a primeira carga. Negativo quer dizer que ainda falta receber.</p>
     <p><strong>UNI.</strong> é o valor de um tambor (média de kg por tambor × preço do kg). Assim, débito = tambores × UNI. × % do arrendamento.</p>
     <p><strong>Exportar Excel</strong> gera a planilha do mês com as mesmas colunas da planilha da empresa, com o saldo em fórmula. <strong>Exportar PDF</strong> gera o mesmo movimento em PDF, com o resumo do mês e as cargas do período (total e % de cada produtor) em cima, bom para imprimir ou mandar para o produtor. Os dois respeitam a conta e o produtor escolhidos.</p>
@@ -112,6 +114,7 @@ export default {
               `<option value="${id}" ${id === filtro.produtor ? 'selected' : ''}>${esc(nomeProdutor(id))}</option>`).join('')}</select></div>
           <span class="flex-1"></span>
           <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn-neutro" data-extrato-produtor>${icone('relatorio')} Extrato do produtor</button>
             ${filtro.conta && filtro.conta !== SEM_CONTA ? `<button type="button" class="btn-primario" data-lancar>${icone('mais')} Lançar recebimento</button>` : ''}
             <button type="button" class="btn-sec" data-exportar ${filtro.conta ? '' : 'disabled'}>${icone('planilha')} Exportar Excel</button>
             <button type="button" class="btn-sec" data-exportar-pdf ${filtro.conta ? '' : 'disabled'}>${icone('documento')} Exportar PDF</button>
@@ -198,6 +201,10 @@ export default {
         filtro.produtor = '';
         await ctx.atualizar();
         document.querySelector(`[data-conta="${filtro.conta}"]`)?.focus();
+      } else if (b.dataset.extratoProdutor !== undefined) {
+        // abre o lado do produtor com o mesmo produtor e o mesmo período
+        Object.assign(filtroProdutor, { produtor: filtro.produtor || filtroProdutor.produtor, de: periodo.de, ate: periodo.ate, periodoMes: mesISO(store.mes) });
+        ctx.irPara('extrato-produtor');
       } else if (b.dataset.lancar !== undefined) {
         editarMovimento({ titular_id: titularId }, ctx);
       } else if (b.dataset.movimento) {

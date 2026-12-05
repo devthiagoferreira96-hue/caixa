@@ -213,6 +213,66 @@ export function cargasDoPeriodo(linhas) {
   };
 }
 
+// ---------- Extrato do produtor (o lado dele, para mandar a ele)
+/**
+ * Cargas e insumos de UM produtor num período (de e ate incluídos), de todas as contas.
+ * - Cargas: histórico. A parte dele (valor − arrendamento) é paga direto a ele por quem compra a resina (na nota),
+ *   então não vira saldo: só mostra quanto foi.
+ * - Insumos: só informação. A parte cobrada dele e se ele já devolveu (a entrada "a receber" no Caixa foi recebida).
+ * `lancamentos` = lançamentos do Caixa (para achar o "a receber" de cada entrega de insumos).
+ */
+export function extratoDoProdutor({ cargas, itensPorCarga, insumos = [], lancamentos = [], produtorId, de, ate }) {
+  const noPeriodo = (d) => d >= de && d <= ate;
+  const linhasCargas = [];
+  for (const c of cargas) {
+    if (!noPeriodo(c.data)) continue;
+    const itens = itensPorCarga.get(c.id) || [];
+    calcularCarga(c, itens).itens.forEach((l, n) => {
+      if (l.produtor_id !== produtorId) return;
+      const pctArr = itens[n].arrendamento || 0; // em `l`, arrendamento já é o valor em R$
+      linhasCargas.push({
+        carga_id: c.id, carga: c, data: c.data, nota: c.nota || '', destino: c.destino || '', titular_id: c.titular_id || null,
+        tbs: l.tbs || 0, kg: l.kg, preco: c.preco_kg || 0, valor: l.valor,
+        pct_arr: pctArr, pct_dele: 100 - pctArr, arrendamento: l.arrendamento, parte: l.produtor,
+      });
+    });
+  }
+  linhasCargas.sort((a, b) => (a.data !== b.data ? (a.data < b.data ? -1 : 1) : (a.carga.numero || 0) - (b.carga.numero || 0)));
+
+  // "a receber" de cada entrega no Caixa: um por produtor (e conta)
+  const receber = lancamentos.filter((l) => l.resina_receber_id && l.tipo === 'entrada' && l.resina_produtor_id === produtorId);
+  const situacaoDo = (i) => {
+    const entrega = i.entrega_id || i.id;
+    const doc = receber.filter((l) => l.resina_receber_id === entrega);
+    const l = doc.find((x) => (x.resina_titular_id || null) === (i.titular_id || null)) || doc[0];
+    if (!l) return { estado: 'sem' };
+    return l.pago ? { estado: 'recebido', data: l.data_pagamento || l.vencimento } : { estado: 'pendente', vencimento: l.vencimento };
+  };
+  const linhasInsumos = insumos
+    .filter((i) => i.produtor_id === produtorId && noPeriodo(i.data))
+    .map((i) => ({
+      insumo: i, data: i.data, produto_id: i.produto_id, quantidade: i.quantidade || 0, valor_unitario: i.valor_unitario || 0,
+      nota: i.nota || '', obs: i.obs || '', titular_id: i.titular_id || null,
+      total: totalDoInsumo(i), pct_produtor: pctDoProdutor(i), parte: parteDoProdutor(i),
+      situacao: parteDoProdutor(i) ? situacaoDo(i) : { estado: 'nada' },
+    }))
+    .sort((a, b) => (a.data !== b.data ? (a.data < b.data ? -1 : 1) : String(a.insumo.criado_em || '').localeCompare(String(b.insumo.criado_em || ''))));
+
+  const soma = (ls, k) => centavos(ls.reduce((s, l) => s + (l[k] || 0), 0));
+  const somaSe = (estado) => centavos(linhasInsumos.filter((l) => l.situacao.estado === estado).reduce((s, l) => s + l.parte, 0));
+  return {
+    cargas: linhasCargas,
+    insumos: linhasInsumos,
+    total: {
+      cargas: new Set(linhasCargas.map((l) => l.carga_id)).size,
+      tbs: linhasCargas.reduce((s, l) => s + l.tbs, 0), kg: linhasCargas.reduce((s, l) => s + l.kg, 0),
+      valor: soma(linhasCargas, 'valor'), arrendamento: soma(linhasCargas, 'arrendamento'), parte: soma(linhasCargas, 'parte'),
+      insumos: soma(linhasInsumos, 'total'), insumosDele: soma(linhasInsumos, 'parte'),
+      devolvido: somaSe('recebido'), aDevolver: somaSe('pendente'), semCaixa: somaSe('sem'),
+    },
+  };
+}
+
 /**
  * A parte do produtor nos insumos que já foi recebida no Caixa (entrada "a receber" marcada como recebida)
  * vira crédito na conta corrente. Recebe os lançamentos do Caixa e devolve "movimentos" de crédito
