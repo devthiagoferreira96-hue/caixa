@@ -51,12 +51,23 @@ export async function numeroPara(data, idAtual) {
   return proximoNumero(todas.filter((c) => c.id !== idAtual), data);
 }
 
+/** Outra carga do mesmo ano que já usa este número (ou null) */
+export async function numeroEmUso(data, numero, idAtual) {
+  const ano = data.slice(0, 4);
+  const todas = ok(await local.from('resina_cargas').select('*'));
+  return todas.find((c) => c.id !== idAtual && c.data?.slice(0, 4) === ano && Number(c.numero) === Number(numero)) || null;
+}
+
 /**
  * Salva a carga e a lista de produtores dela (cria ou atualiza).
  * Retorna a carga salva com `desfazer()`.
  */
-export async function salvarCarga(carga, itens) {
+export async function salvarCarga(carga, itens, { numeroManual = false } = {}) {
   const antes = carga.id ? await lerCarga(carga.id) : null;
+  // número escolhido à mão: não pode repetir o de outra carga do mesmo ano
+  if (numeroManual && (await numeroEmUso(carga.data, carga.numero, carga.id))) {
+    throw new Error(`O número ${carga.numero} já é de outra carga de ${carga.data.slice(0, 4)}. Escolha outro.`);
+  }
   let salva;
   if (antes) {
     const { id, ...valores } = carga;
@@ -64,7 +75,7 @@ export async function salvarCarga(carga, itens) {
     ok(await local.from('resina_carga_itens').delete().eq('carga_id', id));
   } else {
     // o número é conferido de novo na hora de salvar (outra aba pode ter criado uma carga)
-    const numero = await numeroPara(carga.data);
+    const numero = numeroManual ? carga.numero : await numeroPara(carga.data);
     [salva] = ok(await local.from('resina_cargas').insert([{ ...carga, id: crypto.randomUUID(), numero, criado_em: agora() }]).select());
   }
   const linhas = itens.map(({ produtor_id, tbs, arrendamento, kg_manual }) => ({

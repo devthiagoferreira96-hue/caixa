@@ -4,7 +4,7 @@ import { store } from '../../lib/store.js';
 import { salvarItem } from '../../lib/api.js';
 import { icone, toast, confirmar, dialogo, mascaraDinheiro, erroNoCampo, limparErros, semRepetir, NUMERO, lerCampoNumero, numeroComProblema } from '../../lib/ui.js';
 import { desfazendo } from '../../components/lancamento.js';
-import { lerCarga, ultimaCarga, numeroPara, salvarCarga, excluirCarga, destinosUsados } from './dados.js';
+import { lerCarga, ultimaCarga, numeroPara, numeroEmUso, salvarCarga, excluirCarga, destinosUsados } from './dados.js';
 import { calcularCarga, precoNaData, codigoCarga } from './calculos.js';
 import { criarCarreta } from './carreta.js';
 import { CAPACIDADE_PADRAO } from './tabelas.js';
@@ -83,8 +83,9 @@ export default {
     <form class="mx-auto grid max-w-5xl gap-4 animate-entrar" novalidate data-form-carga>
       <section class="card" aria-labelledby="t-dados">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="t-dados" class="text-lg font-bold">${icone('caminhao', 'mr-1 inline size-5 align-[-3px]')} <span data-codigo>${codigoCarga(est)}</span></h2>
-          <span class="selo selo-neutro">${est.id ? `Registrada em ${dataCompleta(est.criado_em?.slice(0, 10) || est.data)}` : 'Número automático'}</span>
+          <h2 id="t-dados" class="text-lg font-bold">${icone('caminhao', 'mr-1 inline size-5 align-[-3px]')} <span data-codigo>${codigoCarga(est)}</span>
+            <button type="button" class="btn-icone ml-1 align-middle" data-editar-numero aria-label="Mudar o número da carga" title="Mudar o número">${icone('editar')}</button></h2>
+          <span class="selo selo-neutro" data-selo-numero>${seloNumero()}</span>
         </div>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div data-campo><label class="rotulo" for="c-data">Data da coleta</label><input id="c-data" name="data" type="date" class="campo" value="${est.data}" required></div>
@@ -231,8 +232,10 @@ export default {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(t.value)) return;
         const anoMudou = t.value.slice(0, 4) !== est.data.slice(0, 4);
         est.data = t.value;
-        if (!est.id || anoMudou) est.numero = await numeroPara(est.data, est.id);
-        form.querySelector('[data-codigo]').textContent = codigoCarga(est);
+        if (anoMudou && est.numeroManual) toast('O ano mudou: a carga voltou a ter o número automático.');
+        if (anoMudou) est.numeroManual = false;
+        if ((!est.id && !est.numeroManual) || anoMudou) est.numero = await numeroPara(est.data, est.id);
+        mostrarNumero(form);
         if (!est.precoManual) usarPrecoCadastrado(form);
         dicaPreco(form);
       } else if (t.name === 'caminhao_id') {
@@ -284,6 +287,9 @@ export default {
         carreta.alternarMovimento();
       } else if (b.dataset.chegar !== undefined) {
         carreta.chegar();
+      } else if (b.dataset.editarNumero !== undefined) {
+        if (await mudarNumero()) mostrarNumero(form);
+        b.focus();
       } else if (b.dataset.excluirCarga !== undefined) {
         if (!(await confirmar(`A carga ${codigoCarga(est)} será excluída.`, { botao: 'Excluir', perigo: true }))) return;
         try {
@@ -305,8 +311,8 @@ export default {
         if (!pronto) return;
         botao.disabled = true;
         salvo = true;
-        const { precoManual, itens, ...carga } = est;
-        const salva = await salvarCarga({ ...carga, obs: (carga.obs || '').trim(), nota: (carga.nota || '').trim(), destino: (carga.destino || '').trim() }, pronto.itens);
+        const { precoManual, numeroManual, itens, ...carga } = est;
+        const salva = await salvarCarga({ ...carga, obs: (carga.obs || '').trim(), nota: (carga.nota || '').trim(), destino: (carga.destino || '').trim() }, pronto.itens, { numeroManual });
         store.mes = inicioMes(parseISO(salva.data));
         toast(`Carga ${codigoCarga(salva)} ${est.id ? 'atualizada' : 'registrada'}`, { acao: desfazendo(salva.desfazer, ctx.atualizar) });
         ctx.irPara('cargas');
@@ -429,6 +435,53 @@ function dicaPreco(form) {
   if (!p) dica.innerHTML = 'Sem preço cadastrado para esta data. <a href="#resina-cadastros" class="font-semibold underline">Cadastrar</a>';
   else if (Math.abs(p.valor_kg - est.preco_kg) < 0.005) dica.textContent = `Preço cadastrado, vale desde ${dataCompleta(p.inicio)}.`;
   else dica.innerHTML = `Diferente do cadastrado (${brl(p.valor_kg)}). <button type="button" class="cursor-pointer font-semibold underline" data-usar-preco>Usar ${brl(p.valor_kg)}</button>`;
+}
+
+// ---------- número da carga (automático, mas dá para trocar)
+function seloNumero() {
+  if (est.numeroManual) return 'Número escolhido';
+  return est.id ? `Registrada em ${dataCompleta(est.criado_em?.slice(0, 10) || est.data)}` : 'Número automático';
+}
+function mostrarNumero(form) {
+  form.querySelector('[data-codigo]').textContent = codigoCarga(est);
+  form.querySelector('[data-selo-numero]').textContent = seloNumero();
+}
+/** Pergunta o novo número. Retorna true se mudou. */
+async function mudarNumero() {
+  const ano = est.data.slice(0, 4);
+  const livre = await numeroPara(est.data, est.id);
+  return new Promise((resolver) => {
+    let mudou = false;
+    const d = dialogo({
+      titulo: 'Número da carga',
+      largura: 'max-w-sm',
+      corpo: `<form class="grid gap-4" novalidate>
+        <div data-campo><label class="rotulo" for="nc-numero">Número em ${ano}</label>
+          <div class="flex items-center gap-2"><span class="shrink-0 whitespace-nowrap font-semibold text-stone-600 dark:text-stone-400" aria-hidden="true">C-${ano}-</span>
+          <input id="nc-numero" name="numero" class="campo tabular-nums" inputmode="numeric" maxlength="4" autocomplete="off" value="${Number(est.numero) || ''}" aria-describedby="nc-dica"></div>
+          <p id="nc-dica" class="dica">De 1 a 9999. O próximo número livre é ${livre}. As próximas cargas continuam depois do maior número usado.</p></div>
+        <button type="submit" class="btn-primario">${icone('check')} Usar este número</button></form>`,
+    });
+    const f = d.querySelector('form');
+    f.numero.focus();
+    f.numero.select();
+    f.onsubmit = semRepetir(async (e) => {
+      e.preventDefault();
+      limparErros(f);
+      const texto = f.numero.value.trim();
+      const n = Number(texto);
+      if (!/^\d{1,4}$/.test(texto) || n < 1) return erroNoCampo(f, 'numero', 'Use um número inteiro de 1 a 9999.');
+      if (n !== Number(est.numero)) {
+        const outra = await numeroEmUso(est.data, n, est.id);
+        if (outra) return erroNoCampo(f, 'numero', `Este número já é da carga de ${dataCompleta(outra.data)}. Escolha outro.`);
+        est.numero = n;
+        est.numeroManual = true;
+        mudou = true;
+      }
+      d.close();
+    });
+    d.addEventListener('close', () => resolver(mudou));
+  });
 }
 
 // ---------- cadastrar produtor sem sair da carga
