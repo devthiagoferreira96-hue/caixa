@@ -126,6 +126,7 @@ t('preferência inválida volta ao padrão',coresDasPreferencias({paleta:'person
     t('preço dif.: conta corrente usa o preço do arrendamento', [lin[0].preco, lin[0].debito, lin[0].parte], [5.5, 2200, 2700]);
     const ex = extratoDoProdutor({ cargas: [cc], itensPorCarga: new Map([['x', [{ produtor_id: 'a', tbs: 10, arrendamento: 40, preco_produtor: 4.5, preco_arrendamento: 5.5 }]]]), produtorId: 'a', de: '2026-12-01', ate: '2026-12-31' });
     t('preço dif.: extrato do produtor usa o preço dele', [ex.cargas[0].preco, ex.cargas[0].parte], [4.5, 2700]);
+    t('preço dif.: no extrato do produtor o total é kg × preço dele (fecha com a % dele)', [ex.cargas[0].valor, ex.cargas[0].arrendamento, ex.total.valor], [4500, 1800, 4500]);
   }
   // preço do kg por data e número das cargas
   const precos = [{ inicio: '2026-01-01', valor_kg: 4.8 }, { inicio: '2026-09-15', valor_kg: 5.1 }];

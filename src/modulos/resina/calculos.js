@@ -252,11 +252,14 @@ export function extratoDoProdutor({ cargas, itensPorCarga, insumos = [], lancame
     calcularCarga(c, itens).itens.forEach((l, n) => {
       if (l.produtor_id !== produtorId) return;
       const pctArr = itens[n].arrendamento || 0; // em `l`, arrendamento já é o valor em R$
+      // Com preço diferente, o valor da carga em `l` mistura os dois preços (fica uma "média").
+      // Para o produtor, o total é kg × o preço DELE, para a conta fechar: total × % dele = parte dele.
+      const valor = l.preco_diferente ? centavos(l.kg * l.preco_linha_produtor) : l.valor;
       linhasCargas.push({
         carga_id: c.id, carga: c, data: c.data, nota: c.nota || '', destino: c.destino || '', titular_id: c.titular_id || null,
         // no extrato do produtor, o R$ do kg é o dele (pode ser diferente do da carga)
-        tbs: l.tbs || 0, kg: l.kg, preco: l.preco_linha_produtor, preco_arrendamento: l.preco_linha_arrendamento, preco_diferente: l.preco_diferente, valor: l.valor,
-        pct_arr: pctArr, pct_dele: 100 - pctArr, arrendamento: l.arrendamento, parte: l.produtor,
+        tbs: l.tbs || 0, kg: l.kg, preco: l.preco_linha_produtor, preco_arrendamento: l.preco_linha_arrendamento, preco_diferente: l.preco_diferente, valor,
+        pct_arr: pctArr, pct_dele: 100 - pctArr, arrendamento: l.preco_diferente ? centavos(valor - l.produtor) : l.arrendamento, parte: l.produtor,
       });
     });
   }
