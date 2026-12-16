@@ -15,6 +15,33 @@ export const TIPO_PADRAO = {
   'Ajuste Caixa': 'ambos', // corrige o saldo para mais ou para menos
 };
 
+/** Contas, cartões e categorias que o sistema cria sozinho no primeiro acesso */
+const CONTAS_PADRAO = ['Espécie', 'Conta corrente', 'Nubank', 'Poupança'];
+const CARTOES_PADRAO = [
+  { nome: 'Mercado Pago', dia_fechamento: 3, dia_vencimento: 10 },
+  { nome: 'Nubank', dia_fechamento: 1, dia_vencimento: 8 },
+];
+const CATEGORIAS_PADRAO = [
+  ['Cuidados Estéticos', 'Casa', true], ['Jogos', 'Casa', true], ['Roupas', 'Casa', true],
+  ['Compras Pessoais', 'Casa', true], ['Lazer', 'Casa', true], ['Pet Despesas', 'Casa', true],
+  ['Presentes/Doações', 'Casa', true], ['Ensino', 'Casa', true], ['Saúde/Farmácia', 'Casa', true],
+  ['Despesas Fixas Casa', 'Casa', true], ['Alimentação/Produtos Limpeza', 'Casa', true],
+  ['Restaurantes/Padarias', 'Casa', true], ['Veículo', 'Casa', true], ["Cigarro/Vap's", 'Casa', true],
+  ['Despesas Fazenda', 'Fazenda', false], ['Insumos Fazenda', 'Fazenda', false], ['Cargas', 'Fazenda', false],
+  ['Despesas Empresas', 'Empresa', false], ['Jurídico', 'Empresa', false],
+  ['Venda', 'Fazenda', false], ['Rendimentos Bancários', 'Financeiro', false],
+  ['Empréstimos Bancários', 'Financeiro', false], ['Empréstimos Dívidas', 'Financeiro', false],
+  ['Tarifas Bancárias', 'Financeiro', false], ['Ajuste Caixa', 'Financeiro', false],
+  ['Assinatura Canais', 'Serviços', false], ['Segurança', 'Serviços', false], ['Telefone', 'Serviços', false],
+];
+
+/** Nomes do que o sistema cria sozinho, por tabela (para não contar como dado inserido pela pessoa) */
+export const NOMES_PADRAO = {
+  contas: new Set(CONTAS_PADRAO),
+  cartoes: new Set(CARTOES_PADRAO.map((c) => c.nome)),
+  categorias: new Set(CATEGORIAS_PADRAO.map(([nome]) => nome)),
+};
+
 /** Retorna as tabelas prontas para começar a usar */
 export function dadosIniciais({ comExemplo = false } = {}) {
   const banco = { tabelas: tabelasVazias() };
@@ -23,27 +50,12 @@ export function dadosIniciais({ comExemplo = false } = {}) {
 
   const saldos = comExemplo ? [850, 6200, 1450, 300] : [0, 0, 0, 0];
   const contas = Object.fromEntries(
-    ['Espécie', 'Conta corrente', 'Nubank', 'Poupança'].map((nome, i) => [nome, saldos[i]])
+    CONTAS_PADRAO.map((nome, i) => [nome, saldos[i]])
       .map(([nome, saldo_inicial]) => [nome, inserir('contas', { nome, saldo_inicial }).id]),
   );
-  const cartoes = [
-    inserir('cartoes', { nome: 'Mercado Pago', dia_fechamento: 3, dia_vencimento: 10 }),
-    inserir('cartoes', { nome: 'Nubank', dia_fechamento: 1, dia_vencimento: 8 }),
-  ];
+  const cartoes = CARTOES_PADRAO.map((c) => inserir('cartoes', { ...c }));
   const cat = {};
-  [
-    ['Cuidados Estéticos', 'Casa', true], ['Jogos', 'Casa', true], ['Roupas', 'Casa', true],
-    ['Compras Pessoais', 'Casa', true], ['Lazer', 'Casa', true], ['Pet Despesas', 'Casa', true],
-    ['Presentes/Doações', 'Casa', true], ['Ensino', 'Casa', true], ['Saúde/Farmácia', 'Casa', true],
-    ['Despesas Fixas Casa', 'Casa', true], ['Alimentação/Produtos Limpeza', 'Casa', true],
-    ['Restaurantes/Padarias', 'Casa', true], ['Veículo', 'Casa', true], ["Cigarro/Vap's", 'Casa', true],
-    ['Despesas Fazenda', 'Fazenda', false], ['Insumos Fazenda', 'Fazenda', false], ['Cargas', 'Fazenda', false],
-    ['Despesas Empresas', 'Empresa', false], ['Jurídico', 'Empresa', false],
-    ['Venda', 'Fazenda', false], ['Rendimentos Bancários', 'Financeiro', false],
-    ['Empréstimos Bancários', 'Financeiro', false], ['Empréstimos Dívidas', 'Financeiro', false],
-    ['Tarifas Bancárias', 'Financeiro', false], ['Ajuste Caixa', 'Financeiro', false],
-    ['Assinatura Canais', 'Serviços', false], ['Segurança', 'Serviços', false], ['Telefone', 'Serviços', false],
-  ].forEach(([nome, grupo, no_grafico]) => (cat[nome] = inserir('categorias', { nome, grupo, no_grafico, tipo: TIPO_PADRAO[nome] || 'saida' }).id));
+  CATEGORIAS_PADRAO.forEach(([nome, grupo, no_grafico]) => (cat[nome] = inserir('categorias', { nome, grupo, no_grafico, tipo: TIPO_PADRAO[nome] || 'saida' }).id));
 
   if (comExemplo) exemplos(inserir, { contas, cartoes, cat });
   return banco.tabelas;

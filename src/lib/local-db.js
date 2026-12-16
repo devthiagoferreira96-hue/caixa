@@ -15,6 +15,7 @@ import {
   gerarCodigoRecuperacao, normalizarCodigo,
 } from './cofre.js';
 import * as armazenamento from './armazenamento.js';
+import { NOMES_PADRAO } from './exemplo.js';
 
 const banco = { tabelas: tabelasVazias(), aoMudar: () => agendarGravacao() };
 let chave = null;        // chave dos dados pronta para uso (só na memória, enquanto desbloqueado)
@@ -109,6 +110,22 @@ export const local = {
   ultimoBackup: null,
   from: criarConsultas(banco),
   tabelas: () => banco.tabelas,
+
+  /**
+   * Quanto ocupa (em bytes) só o que a pessoa colocou no sistema: tudo das tabelas, menos as contas,
+   * cartões e categorias que o sistema cria sozinho no primeiro acesso.
+   */
+  espacoInserido() {
+    const medir = new TextEncoder();
+    let bytes = 0;
+    for (const [tabela, linhas] of Object.entries(banco.tabelas)) {
+      for (const linha of linhas || []) {
+        if (NOMES_PADRAO[tabela]?.has(linha.nome)) continue;
+        bytes += medir.encode(JSON.stringify(linha)).length;
+      }
+    }
+    return bytes;
+  },
 
   /** Já existe um usuário criado neste aparelho? Retorna o nome ou null */
   async usuarioCadastrado() {

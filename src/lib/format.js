@@ -107,3 +107,15 @@ export const VALOR_MAXIMO = 99_999_999.99;
 export const valorMaximoTexto = () => brl(VALOR_MAXIMO);
 
 export const porcentagem = (v) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+
+/** Tamanho em bytes para ler: 850 bytes, 12,4 KB, 3,2 MB, 1,05 GB */
+export function tamanho(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n < 1024) return `${n} ${n === 1 ? 'byte' : 'bytes'}`;
+  const unidades = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < unidades.length - 1) { v /= 1024; i++; }
+  const casas = v < 10 ? 2 : v < 100 ? 1 : 0;
+  return `${v.toLocaleString('pt-BR', { maximumFractionDigits: casas })} ${unidades[i]}`;
+}

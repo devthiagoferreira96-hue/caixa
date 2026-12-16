@@ -1,5 +1,5 @@
 // Ajustes: backup, contas, cartões, categorias, pessoas, aparência, usuário e senha
-import { esc, dataCompleta } from '../lib/format.js';
+import { esc, dataCompleta, tamanho } from '../lib/format.js';
 import { store, categoriasPorGrupo, TIPOS_CATEGORIA, contaNoSaldo } from '../lib/store.js';
 import { salvarItem, excluirItem } from '../lib/api.js';
 import { local } from '../lib/local-db.js';
@@ -82,6 +82,8 @@ export default {
     // o navegador aceitou não apagar sozinho os dados deste site? (pedido feito ao entrar, em main.js)
     let protegido = null;
     try { protegido = navigator.storage?.persisted ? await navigator.storage.persisted() : null; } catch { /* sem o recurso */ }
+    let espaco = null;
+    try { espaco = local.espacoInserido(); } catch { /* não deu para calcular */ }
     el.innerHTML = `
     <div class="mx-auto grid max-w-3xl gap-3 animate-entrar">
       ${secao('backup', 'Backup, importar e exportar', 'baixar', `
@@ -107,6 +109,10 @@ export default {
         <h3 class="mt-5 mb-2 text-sm font-semibold">Adicionar</h3>
         <ul>${linha(tabela, def, def.novo)}</ul>
         ${def.dicaExcluir ? `<p class="dica mt-3">${def.dicaExcluir}</p>` : ''}`)).join('')}
+
+      ${secao('espaco', 'Dados no sistema', 'documento', `
+        <p class="text-sm text-stone-600 dark:text-stone-400">Quanto ocupa tudo o que você já colocou no sistema: lançamentos, compras no cartão, cargas, produção, insumos e cadastros. Não entram o próprio sistema nem as contas, cartões e categorias que ele já traz prontos.</p>
+        <p class="mt-3 text-3xl font-bold tabular-nums" data-espaco>${espaco === null ? 'Não foi possível calcular' : tamanho(espaco)}</p>`)}
 
       ${secao('modulos', 'Módulos', 'tambor', `
         <p class="mb-3 text-sm text-stone-600 dark:text-stone-400">Partes extras do sistema. Ligar ou desligar não apaga nada: os dados continuam guardados.</p>
