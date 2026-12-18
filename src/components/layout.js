@@ -10,10 +10,13 @@ const MENU = [
   ['extrato', 'Extrato', 'extrato'],
   ['cartoes', 'Cartões', 'cartao'],
   ['relatorio', 'Relatório', 'relatorio'],
+  ['analise', 'Análise', 'relatorio'],
+  ['financeiro', 'Financeiro', 'carteira'],
   ['ajustes', 'Ajustes', 'ajustes'],
   ['ajuda', 'Como usar', 'ajuda'],
 ];
 const MENU_RESINA = [
+  ['painel', 'Painel', 'relatorio'],
   ['resina', 'Produção', 'tambor'],
   ['cargas', 'Cargas', 'caminhao'],
   ['insumos', 'Insumos', 'insumo'],
@@ -29,7 +32,7 @@ const MODULOS = [
   ['producao', 'resina', 'Produção resina', 'tambor'],
   ['carga', 'cargas', 'Carga resina', 'caminhao'],
 ];
-const ROTAS_RESINA = { resina: 'producao', 'resina-cadastros': 'producao', cargas: 'carga', carga: 'carga', 'conta-corrente': 'carga', 'extrato-produtor': 'carga', insumos: 'producao' };
+const ROTAS_RESINA = { painel: 'producao', resina: 'producao', 'resina-cadastros': 'producao', cargas: 'carga', carga: 'carga', 'conta-corrente': 'carga', 'extrato-produtor': 'carga', insumos: 'producao' };
 let moduloAtual = 'caixa', seletorAtual = 'caixa';
 
 const seletorModulos = (classe) => `

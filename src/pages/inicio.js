@@ -125,6 +125,10 @@ export default {
           <p class="text-2xl font-bold tabular-nums">${brl(somaGrafico)}</p>
           <p class="mb-3 text-sm text-stone-600 dark:text-stone-400">Caixa + cartões no mês. Toque numa barra para ver os detalhes.</p>
           ${categoriasGrafico.length ? barrasCategorias(gastos, categoriasGrafico) : estadoVazio('Nenhuma categoria no gráfico', 'Escolha quais categorias aparecem aqui em Ajustes > Categorias.')}
+          <div class="mt-3 grid gap-2 sm:grid-cols-2">
+            <a href="#analise" class="btn-neutro w-full">${icone('relatorio')} Ver a análise completa</a>
+            <a href="#financeiro" class="btn-neutro w-full">${icone('carteira')} Painel financeiro</a>
+          </div>
         </section>
       </div>
     </div>`;

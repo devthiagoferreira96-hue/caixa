@@ -32,7 +32,10 @@ export default {
     el.innerHTML = `<div class="grid gap-4 animate-entrar">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-stone-600 dark:text-stone-400">${cargas.length ? `${cargas.length} ${cargas.length === 1 ? 'carga' : 'cargas'} em ${esc(nomeMes(store.mes).toLowerCase())}` : ''}</p>
-        <a href="#carga" class="btn-primario">${icone('mais')} Nova carga</a>
+        <span class="flex flex-wrap gap-2">
+          ${cargas.length ? `<a href="#painel" class="btn-neutro">${icone('relatorio')} Ver no painel</a>` : ''}
+          <a href="#carga" class="btn-primario">${icone('mais')} Nova carga</a>
+        </span>
       </div>
       ${cargas.length ? `
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">

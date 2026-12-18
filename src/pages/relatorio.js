@@ -7,7 +7,7 @@ import { gastosPorCategoria, saidasReais, entradas, somar, mesDeReferencia, BASE
 // Base escolhida (vencimento, competência ou pagamento): fica guardada enquanto o sistema estiver aberto
 let base = 'vencimento';
 import { barrasCategorias, colunasMeses, abrirDetalheCategoria } from '../components/grafico.js';
-import { estadoVazio } from '../lib/ui.js';
+import { estadoVazio, icone } from '../lib/ui.js';
 
 export default {
   titulo: 'Relatório',
@@ -57,6 +57,7 @@ export default {
           ${Object.entries(BASES_RELATORIO).map(([v, b]) => `<option value="${v}" ${v === base ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}
         </select>
         <p id="r-base-dica" class="min-w-0 flex-1 basis-64 text-sm text-stone-600 dark:text-stone-400">${esc(BASES_RELATORIO[base].explica)} Cartão: pelo mês da fatura.</p>
+        <a href="#analise" class="btn-sec min-h-10 py-1.5 max-sm:w-full">${icone('relatorio')} Análise completa</a>
       </div>
       <section class="card" aria-labelledby="t-meses">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">

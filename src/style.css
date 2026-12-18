@@ -185,6 +185,23 @@
   .cena-carreta { background: linear-gradient(#d6ecf7, #eaf5ef 60%, #e9eee9); }
   .dark .cena-carreta { background: linear-gradient(#1e3a4c, #22392e 60%, #1c2620); }
 
+  /* Painéis (Análise, Financeiro, Painel da Resina): botões de filtro (chips) e indicadores */
+  .chip {
+    @apply inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3 py-1 text-sm font-medium text-stone-700 transition hover:border-brand-400 hover:bg-brand-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800;
+  }
+  .chip[aria-pressed=true] { @apply border-brand-600 bg-brand-600 text-white hover:bg-brand-700 dark:border-brand-500 dark:bg-brand-700; }
+  .chip-filtro { @apply border-brand-300 bg-brand-50 dark:border-brand-800 dark:bg-brand-950; }
+  .kpi {
+    @apply grid min-w-0 content-start gap-1 rounded-2xl border border-stone-200 bg-cartao p-3 text-left transition sm:p-4 dark:border-stone-800 dark:bg-stone-900;
+  }
+  button.kpi { @apply cursor-pointer hover:border-brand-400; }
+  .kpi[aria-pressed=true] { @apply border-brand-600 ring-2 ring-brand-600/30 dark:border-brand-500; }
+  .kpi-rotulo { @apply flex flex-wrap items-center gap-1 text-sm font-medium text-stone-600 dark:text-stone-400; }
+  .kpi-valor { @apply text-lg font-bold whitespace-nowrap tabular-nums sm:text-xl; }
+  .kpi-nota { @apply text-xs leading-snug text-stone-600 dark:text-stone-400; }
+  .kpi-nota.valor-entrada { @apply text-entrada dark:text-emerald-400; }
+  .kpi-nota.valor-saida { @apply text-saida dark:text-red-400; }
+
   .esqueleto { @apply animate-pulse rounded-xl bg-stone-200 dark:bg-stone-800; }
 }
 

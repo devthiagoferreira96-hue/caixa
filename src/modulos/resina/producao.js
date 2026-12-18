@@ -36,6 +36,7 @@ export default {
       <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Período">
         ${[['mes', 'Mês'], ['ano', `Ano inteiro (${ano})`]].map(([v, t]) => `<button type="button" class="${periodo === v ? 'btn-primario' : 'btn-neutro'} min-h-10 px-4 py-2" data-periodo="${v}" aria-pressed="${periodo === v}">${t}</button>`).join('')}
         <span class="flex-1"></span>
+        <a href="#painel" class="btn-neutro">${icone('relatorio')} Painel</a>
         <a href="#insumos" class="btn-neutro">${icone('insumo')} Insumos</a>
         <a href="#conta-corrente" class="btn-neutro">${icone('extrato')} Conta corrente</a>
       </div>

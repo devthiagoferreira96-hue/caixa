@@ -7,6 +7,7 @@ const D = 'class="ani-desenha" pathLength="1"';
 const DESENHOS = {
   inicio: `<path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path ${D} d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>`,
   extrato: `<path d="M3 6h.01M3 12h.01M3 18h.01"/><path ${D} d="M8 6h13"/><path class="ani-desenha ani-d2" pathLength="1" d="M8 12h13"/><path class="ani-desenha ani-d3" pathLength="1" d="M8 18h13"/>`,
+  carteira: '<g class="ani-desliza"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></g>',
   cartao: '<g class="ani-desliza"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></g>',
   relatorio: `<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path ${D} d="M8 17v-3"/><path class="ani-desenha ani-d2" pathLength="1" d="M13 17V9"/><path class="ani-desenha ani-d3" pathLength="1" d="M18 17V5"/>`,
   ajustes: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="16" x2="16" y1="18" y2="22"/>',
